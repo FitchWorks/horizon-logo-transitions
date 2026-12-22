@@ -1,0 +1,1001 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Horizon Reload Transition Previews</title>
+<style>
+  :root {
+    --bg: #16181f;
+    --panel: rgba(14, 16, 22, 0.78);
+    --panel-border: rgba(236, 237, 243, 0.14);
+    --text: #ecedef;
+    --muted: rgba(236, 237, 243, 0.62);
+    --accent: #9a86ff;
+    --accent-soft: rgba(154, 134, 255, 0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: pointer;
+  }
+  .dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.42);
+    z-index: 10;
+    transition: opacity 180ms ease;
+  }
+  body.clean .dock {
+    display: none;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--panel-border);
+    margin: 0 3px;
+  }
+  button {
+    appearance: none;
+    border: 1px solid rgba(236, 237, 243, 0.12);
+    background: rgba(236, 237, 243, 0.05);
+    color: var(--muted);
+    font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    white-space: nowrap;
+  }
+  button:hover {
+    background: rgba(236, 237, 243, 0.12);
+    color: var(--text);
+  }
+  button.active {
+    background: var(--accent-soft);
+    border-color: rgba(154, 134, 255, 0.65);
+    color: #fff;
+  }
+  button.primary {
+    background: rgba(154, 134, 255, 0.88);
+    border-color: transparent;
+    color: #101116;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background: #ab9bff;
+  }
+  .key {
+    display: inline-block;
+    font: 600 10px/1 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    opacity: 0.72;
+    margin-right: 4px;
+  }
+  .meta {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 0 4px;
+  }
+  .status {
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: rgba(236, 237, 243, 0.78);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div class="dock" id="dock">
+  <div class="row" id="concepts">
+    <button data-concept="0"><span class="key">0</span>Vanilla / Horizon</button>
+    <button data-concept="1" class="active"><span class="key">1</span>Horizon Rise</button>
+    <button data-concept="2"><span class="key">2</span>Weighted Settle</button>
+    <button data-concept="3"><span class="key">3</span>Horizon Split</button>
+    <button data-concept="4"><span class="key">4</span>Horizon Charge</button>
+    <button data-concept="5"><span class="key">5</span>Horizon Part</button>
+  </div>
+  <div class="row">
+    <div class="row" id="contexts">
+      <button data-context="packs" class="active">Pack Done</button>
+      <button data-context="f3t">F3+T</button>
+      <button data-context="boot">First Load</button>
+    </div>
+    <span class="sep"></span>
+    <div class="row" id="speeds">
+      <button data-speed="fast">Fast (0.15s)</button>
+      <button data-speed="normal" class="active">Normal (0.85s)</button>
+      <button data-speed="heavy">Heavy (2.6s)</button>
+    </div>
+    <span class="sep"></span>
+    <button id="replay" class="primary">Replay</button>
+    <button id="clean">Clean Capture (H)</button>
+  </div>
+  <div class="meta">
+    <span id="tagline"></span>
+    <span class="status" id="status"></span>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---- Brand Tokens (from loading_mark.rs / level_loading.rs) ----
+  const TILE_RGB = '22, 24, 31';       // #16181F
+  const STEM_RGB = '236, 237, 243';    // #ECEDF3
+  const LINE_RGB = '154, 134, 255';    // #9A86FF
+  const LINE_GLOW_RGB = '196, 184, 255';
+  const REFLECTION_ALPHA = 0.36;       // 0x5C / 0xFF
+  const STAGES = [
+    'Preparing resources',
+    'Loading assets',
+    'Loading pack tables',
+    'Applying resources',
+  ];
+
+  // ---- Easing Helpers ----
+  const clamp = (v, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v;
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const span = (t, start, end) => clamp((t - start) / (end - start));
+  const easeOutCubic = x => 1 - Math.pow(1 - x, 3);
+  const easeInOutQuad = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+  const easeInOutCubic = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+
+  // Mechanical 2-stage redstone door motion: crisp inward push-in, brief latch hold, then solid pull-out
+  function redstonePull(u, pushPx, fullDist) {
+    u = clamp(u);
+    if (u < 0.17) {
+      return -pushPx * easeOutCubic(u / 0.17);
+    }
+    if (u < 0.24) {
+      return -pushPx;
+    }
+    const pullT = easeInOutCubic((u - 0.24) / 0.76);
+    return lerp(-pushPx, fullDist, pullT);
+  }
+
+  // Trailer-style weighted landing (fast drop -> slight compress -> one damped rebound -> dead-still)
+  function weightedLanding(t) {
+    t = clamp(t);
+    if (t < 0.54) {
+      // Gravity drop from 1 -> 0
+      const u = t / 0.54;
+      return { offset: 1 - u * u, squash: 1, land: 0 };
+    }
+    if (t < 0.72) {
+      // Impact compression (~8% squash anchored at bottom contact edge)
+      const u = (t - 0.54) / 0.18;
+      const dip = Math.sin(u * Math.PI);
+      return { offset: 0, squash: 1 - 0.08 * dip, land: 1 };
+    }
+    if (t < 0.89) {
+      // Single damped rebound (~13% of drop height)
+      const u = (t - 0.72) / 0.17;
+      const bounce = Math.sin(u * Math.PI);
+      return { offset: 0.13 * bounce, squash: 1 + 0.025 * bounce, land: 1 };
+    }
+    const u = (t - 0.89) / 0.11;
+    const micro = Math.sin(u * Math.PI);
+    return { offset: 0, squash: 1 - 0.015 * micro, land: 1 };
+  }
+
+  // ---- Background Images ----
+  const images = {};
+  const imageSources = {
+    ingame: 'bg-ingame.jpg',
+    packs: 'bg-packs.jpg',
+    options: 'bg-options.jpg',
+  };
+  for (const [key, src] of Object.entries(imageSources)) {
+    const img = new Image();
+    img.src = src;
+    images[key] = img;
+  }
+
+  // ---- Concepts ----
+  // All concepts keep Horizon's 2-stage calm exit (bar clears FIRST, then calm ~1000ms reveal).
+  // Concept 0 matches Horizon's / Vanilla 26.4.1 exact code timings.
+  const CONCEPTS = [
+    {
+      id: 0,
+      name: 'Vanilla / Horizon',
+      tagline: 'Exact parity: 500ms linear enter (15% pop), 1000ms floor, 1000ms linear bar clear, 1000ms linear fade-out',
+      enterMs: 500,
+      barClearMs: 1000,
+      exitMs: 2000,
+      minStartHoldMs: 1000,
+      minDwellMs: 0,
+      waitForFullBar: false,
+      fullHoldMs: 0,
+    },
+    {
+      id: 1,
+      name: 'Horizon Rise',
+      tagline: 'Slow sunrise: stems rise with mirrored reflections, bar clears (650ms), full logo fades calmly (1000ms)',
+      enterMs: 700,
+      barClearMs: 650,
+      exitMs: 1650,
+      minStartHoldMs: 0,
+      minDwellMs: 180,
+      waitForFullBar: true,
+      fullHoldMs: 120,
+    },
+    {
+      id: 2,
+      name: 'Weighted Settle',
+      tagline: '4 readable square block drops + trailer bounce, flat-square dust, seamless settle, calm fade-out (1000ms)',
+      enterMs: 735,
+      barClearMs: 650,
+      exitMs: 1650,
+      minStartHoldMs: 0,
+      minDwellMs: 180,
+      waitForFullBar: true,
+      fullHoldMs: 120,
+    },
+    {
+      id: 3,
+      name: 'Horizon Split',
+      tagline: 'Fast violet bar, pillars approach from horizon depth; bar clears (600ms), then purple bar dissolves as pillars zoom glued to horizon',
+      enterMs: 500,
+      barClearMs: 600,
+      exitMs: 1600,
+      minStartHoldMs: 0,
+      minDwellMs: 180,
+      waitForFullBar: true,
+      fullHoldMs: 120,
+    },
+    {
+      id: 4,
+      name: 'Horizon Charge',
+      tagline: 'Synced dual progress (violet horizon line + white bar); bar clears (650ms), full logo fades calmly (1000ms)',
+      enterMs: 460,
+      barClearMs: 650,
+      exitMs: 1650,
+      minStartHoldMs: 0,
+      minDwellMs: 180,
+      waitForFullBar: true,
+      fullHoldMs: 120,
+    },
+    {
+      id: 5,
+      name: 'Horizon Part',
+      tagline: 'Calm rise enter, bar clears (650ms), then staggered 2-stage redstone door push-in / pull-out (no fade)',
+      enterMs: 480,
+      barClearMs: 650,
+      exitMs: 1720,
+      minStartHoldMs: 0,
+      minDwellMs: 180,
+      waitForFullBar: true,
+      fullHoldMs: 120,
+    },
+  ];
+
+  const CONTEXTS = {
+    packs: { preRollMs: 450, preBg: 'packs', postBg: 'options', showStageText: false },
+    f3t:   { preRollMs: 350, preBg: 'ingame', postBg: 'ingame', showStageText: false },
+    boot:  { preRollMs: 0,   preBg: 'ingame', postBg: 'ingame', showStageText: true },
+  };
+
+  const SPEEDS = {
+    fast:   { loadMs: 150, curve: u => clamp(u) },
+    normal: { loadMs: 850, curve: u => {
+      if (u < 0.25) return (u / 0.25) * 0.22;
+      if (u < 0.55) return 0.22 + ((u - 0.25) / 0.30) * 0.42;
+      if (u < 0.78) return 0.64 + ((u - 0.55) / 0.23) * 0.20;
+      return 0.84 + ((u - 0.78) / 0.22) * 0.16;
+    }},
+    heavy:  { loadMs: 2600, curve: u => {
+      if (u < 0.18) return (u / 0.18) * 0.18;
+      if (u < 0.30) return 0.18 + ((u - 0.18) / 0.12) * 0.04;
+      if (u < 0.60) return 0.22 + ((u - 0.30) / 0.30) * 0.43;
+      if (u < 0.74) return 0.65 + ((u - 0.60) / 0.14) * 0.05;
+      return 0.70 + ((u - 0.74) / 0.26) * 0.30;
+    }},
+  };
+
+  // ---- State ----
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const taglineEl = document.getElementById('tagline');
+  const statusEl = document.getElementById('status');
+
+  let activeConcept = 1;
+  let activeContext = 'packs';
+  let activeSpeed = 'normal';
+
+  let width = 1280;
+  let height = 720;
+  let dpr = 1;
+
+  let sim = null;
+  let lastFrameMs = performance.now();
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function resetRun() {
+    const concept = CONCEPTS[activeConcept];
+    const context = CONTEXTS[activeContext];
+    const now = performance.now();
+    sim = {
+      concept,
+      context,
+      speed: SPEEDS[activeSpeed],
+      startMs: now,
+      transitionStartMs: context.preRollMs === 0 ? now : null,
+      fullAtMs: null,
+      exitStartMs: null,
+      phase: context.preRollMs > 0 ? 'pre' : 'enter',
+      rawProgress: 0,
+      smoothProgress: 0,
+      done: false,
+      totalMs: 0,
+    };
+    taglineEl.textContent = concept.tagline;
+    updateButtons();
+  }
+
+  function updateButtons() {
+    document.querySelectorAll('#concepts button').forEach(btn => {
+      btn.classList.toggle('active', Number(btn.dataset.concept) === activeConcept);
+    });
+    document.querySelectorAll('#contexts button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.context === activeContext);
+    });
+    document.querySelectorAll('#speeds button').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.speed === activeSpeed);
+    });
+  }
+
+  // ---- Layout Math (exact match to Horizon's loading_mark.rs / level_loading.rs) ----
+  function getLayout(w, h) {
+    const logoHeight = Math.min(w * 0.75, h) * 0.25;
+    const halfWidth = Math.floor(logoHeight * 2.0);
+    const cx = Math.floor(w * 0.5);
+    const cy = Math.floor(h * 0.5);
+    const unit = Math.max(1, Math.floor(logoHeight / 6));
+    const lineTop = cy - Math.floor(unit / 2);
+    const barY = Math.floor(h * 0.8325);
+    return {
+      w, h, cx, cy, unit,
+      logoHeight,
+      halfWidth,
+      lineTop,
+      lineBottom: lineTop + unit,
+      leftX: cx - 4 * unit,
+      rightX: cx + 2 * unit,
+      stemW: 2 * unit,
+      stemH: 4 * unit,
+      barX0: cx - halfWidth,
+      barX1: cx + halfWidth,
+      barY0: barY - 5,
+      barY1: barY + 5,
+      barY,
+    };
+  }
+
+  // ---- Drawing Primitives ----
+  function drawCoverImage(img) {
+    if (!img || !img.complete || img.naturalWidth === 0) {
+      ctx.fillStyle = '#0f1117';
+      ctx.fillRect(0, 0, width, height);
+      return;
+    }
+    const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+    const dw = img.naturalWidth * scale;
+    const dh = img.naturalHeight * scale;
+    const dx = (width - dw) * 0.5;
+    const dy = (height - dh) * 0.5;
+    ctx.drawImage(img, dx, dy, dw, dh);
+  }
+
+  function fillRectRGBA(x, y, w, h, rgb, a) {
+    if (a <= 0.001 || w <= 0 || h <= 0) return;
+    ctx.fillStyle = `rgba(${rgb}, ${clamp(a)})`;
+    ctx.fillRect(x, y, w, h);
+  }
+
+  function drawStageLabel(L, text, y, alpha) {
+    if (!text || alpha <= 0.001) return;
+    const fontSize = Math.max(12, Math.min(18, Math.round(L.unit * 0.92)));
+    ctx.save();
+    ctx.font = `500 ${fontSize}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = `rgba(0, 0, 0, ${clamp(alpha * 0.55)})`;
+    ctx.fillText(text, L.cx + 1, y + 1);
+    ctx.fillStyle = `rgba(${STEM_RGB}, ${clamp(alpha)})`;
+    ctx.fillText(text, L.cx, y);
+    ctx.restore();
+  }
+
+  function drawStandardBar(L, progress, alpha, stageText) {
+    if (alpha <= 0.001) return;
+    const x0 = L.barX0, y0 = L.barY0, x1 = L.barX1, y1 = L.barY1;
+    const maxFillW = Math.max(0, x1 - x0 - 4);
+    const fillW = Math.round(maxFillW * clamp(progress));
+    ctx.fillStyle = `rgba(255, 255, 255, ${clamp(alpha)})`;
+    // Inner fill reaches cleanly to x1 - 2 at progress = 1.0
+    if (fillW > 0) {
+      ctx.fillRect(x0 + 2, y0 + 2, fillW, Math.max(0, y1 - y0 - 4));
+    }
+    // 1 px border frame
+    ctx.fillRect(x0 + 1, y0, x1 - x0 - 2, 1);
+    ctx.fillRect(x0 + 1, y1 - 1, x1 - x0 - 2, 1);
+    ctx.fillRect(x0, y0, 1, y1 - y0);
+    ctx.fillRect(x1 - 1, y0, 1, y1 - y0);
+
+    if (stageText) {
+      drawStageLabel(L, stageText, y0 - 10, alpha * 0.92);
+    }
+  }
+
+  function drawHorizonLine(L, y, h, x, w, alpha, rgb = LINE_RGB) {
+    fillRectRGBA(x, y, w, h, rgb, alpha);
+  }
+
+  function drawFullMark(L, stemAlpha, reflAlpha, lineAlpha, lineRgb = LINE_RGB) {
+    fillRectRGBA(L.leftX, L.lineTop - L.stemH, L.stemW, L.stemH, STEM_RGB, stemAlpha);
+    fillRectRGBA(L.rightX, L.lineTop - L.stemH, L.stemW, L.stemH, STEM_RGB, stemAlpha);
+    fillRectRGBA(L.leftX, L.lineBottom, L.stemW, L.stemH, STEM_RGB, reflAlpha);
+    fillRectRGBA(L.rightX, L.lineBottom, L.stemW, L.stemH, STEM_RGB, reflAlpha);
+    drawHorizonLine(L, L.lineTop, L.unit, 0, L.w, lineAlpha, lineRgb);
+  }
+
+  function currentStageText() {
+    if (!sim.context.showStageText) return '';
+    const p = sim.rawProgress;
+    if (p < 0.25) return STAGES[0];
+    if (p < 0.58) return STAGES[1];
+    if (p < 0.85) return STAGES[2];
+    return STAGES[3];
+  }
+
+  // Deterministic flat-square Minecraft-style landing dust puffs
+  function drawLandingDust(L, x, contactY, sq, ageMs, reflFactor) {
+    const dur = 260;
+    if (ageMs < 0 || ageMs > dur) return;
+    const u = ageMs / dur;
+    const fade = (1 - u) * (1 - u);
+    const size = Math.max(2, Math.round(L.unit * 0.32));
+    const specs = [
+      { ox: -0.1, vx: -1.15, vy: -0.85 },
+      { ox:  0.5, vx:  0.05, vy: -0.60 },
+      { ox:  1.1, vx:  1.15, vy: -0.80 },
+    ];
+    for (const s of specs) {
+      const px = Math.round(x + sq * s.ox + s.vx * u * L.unit * 1.15);
+      const lift = (s.vy * u + 0.55 * u * u) * L.unit * 1.05;
+      const py = Math.round(contactY + lift - size * 0.5);
+      fillRectRGBA(px, py, size, size, STEM_RGB, fade * 0.65);
+      // Faint mirrored puff under the waterline
+      if (reflFactor > 0) {
+        const rpy = Math.round(L.lineBottom + (L.lineTop - py) - size * 0.5);
+        fillRectRGBA(px, rpy, size, size, STEM_RGB, fade * 0.65 * REFLECTION_ALPHA * reflFactor);
+      }
+    }
+  }
+
+  // ---- Concept Renderers ----
+
+  // 0: Exact Vanilla 26.4.1 / Horizon ReloadOverlay parity
+  function renderVanilla(L, enterMs, exitMs, progress, stageText) {
+    const enterT = clamp(enterMs / 500);
+    const fadeOut = exitMs === null ? 0 : exitMs / 1000;
+    let bgAlpha, logoAlpha, barAlpha;
+    if (fadeOut >= 1.0) {
+      const a = 1 - clamp(fadeOut - 1);
+      bgAlpha = a;
+      logoAlpha = a;
+      barAlpha = 0;
+    } else if (sim.context.preRollMs === 0) {
+      bgAlpha = 1;
+      logoAlpha = 1;
+      barAlpha = 1 - clamp(fadeOut);
+    } else {
+      bgAlpha = Math.max(0.15, enterT); // Exact 15% snap
+      logoAlpha = enterT;
+      barAlpha = 1 - clamp(fadeOut);
+    }
+    fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, bgAlpha);
+    drawFullMark(L, logoAlpha, logoAlpha * REFLECTION_ALPHA, logoAlpha);
+    drawStandardBar(L, progress, barAlpha, stageText);
+  }
+
+  // 1: Horizon Rise — slower calm sunrise in, NO set on exit (pure logo fade-out)
+  function renderHorizonRise(L, enterMs, exitMs, progress, stageText) {
+    const isBoot = sim.context.preRollMs === 0;
+    if (exitMs !== null) {
+      const barAlpha = 1 - easeOutCubic(span(exitMs, 0, 650));
+      const exitFade = 1 - easeOutCubic(span(exitMs, 650, 1650));
+      fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, exitFade);
+      drawFullMark(L, exitFade, exitFade * REFLECTION_ALPHA, exitFade);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    const bgAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 0, 320));
+    const lineSpan = isBoot ? 1 : easeOutCubic(span(enterMs, 60, 420));
+    const lineAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 40, 260));
+    const barAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 160, 460));
+    const leftRise = isBoot ? 1 : easeOutCubic(span(enterMs, 140, 620));
+    const rightRise = isBoot ? 1 : easeOutCubic(span(enterMs, 220, 700));
+
+    fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, bgAlpha);
+
+    // Upper stems rising calmly out of the horizon line like a sun
+    const lh = L.stemH * leftRise;
+    const rh = L.stemH * rightRise;
+    fillRectRGBA(L.leftX, L.lineTop - lh, L.stemW, lh, STEM_RGB, 1);
+    fillRectRGBA(L.rightX, L.lineTop - rh, L.stemW, rh, STEM_RGB, 1);
+
+    // Mirrored reflections emerging symmetrically downward below the waterline
+    fillRectRGBA(L.leftX, L.lineBottom, L.stemW, lh, STEM_RGB, REFLECTION_ALPHA * (0.35 + 0.65 * leftRise));
+    fillRectRGBA(L.rightX, L.lineBottom, L.stemW, rh, STEM_RGB, REFLECTION_ALPHA * (0.35 + 0.65 * rightRise));
+
+    const lw = L.w * lineSpan;
+    drawHorizonLine(L, L.lineTop, L.unit, L.cx - lw * 0.5, lw, lineAlpha);
+    drawStandardBar(L, progress, barAlpha, stageText);
+  }
+
+  // 2: Weighted Settle — readable 4-block drop, seamless settled pillars, flat square dust, calm logo fade-out
+  function renderWeightedSettle(L, enterMs, exitMs, progress, stageText) {
+    const isBoot = sim.context.preRollMs === 0;
+    if (exitMs !== null) {
+      const barAlpha = 1 - easeOutCubic(span(exitMs, 0, 650));
+      const exitFade = 1 - easeOutCubic(span(exitMs, 650, 1650));
+      fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, exitFade);
+      drawFullMark(L, exitFade, exitFade * REFLECTION_ALPHA, exitFade);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    const bgAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 0, 260));
+    const lineSpan = isBoot ? 1 : easeOutCubic(span(enterMs, 30, 300));
+    const lineAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 0, 180));
+    const barAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 150, 380));
+
+    fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, bgAlpha);
+
+    const sq = 2 * L.unit;
+    const dropDist = 3.8 * L.unit;
+    const blockDur = 310;
+    const landTimeMs = blockDur * 0.54;
+
+    const cols = [
+      {
+        x: L.leftX,
+        blocks: [
+          { row: 0, start: 110 },
+          { row: 1, start: 320 },
+        ],
+      },
+      {
+        x: L.rightX,
+        blocks: [
+          { row: 0, start: 215 },
+          { row: 1, start: 425 },
+        ],
+      },
+    ];
+
+    for (const col of cols) {
+      const b0Done = isBoot || enterMs >= col.blocks[0].start + blockDur;
+      const b1Done = isBoot || enterMs >= col.blocks[1].start + blockDur;
+
+      if (b0Done && b1Done) {
+        // Unified single pillar rects once settled — zero seam possible
+        fillRectRGBA(col.x, L.lineTop - L.stemH, L.stemW, L.stemH, STEM_RGB, 1);
+        fillRectRGBA(col.x, L.lineBottom, L.stemW, L.stemH, STEM_RGB, REFLECTION_ALPHA);
+      } else {
+        for (const b of col.blocks) {
+          const localT = isBoot ? 1 : (enterMs - b.start) / blockDur;
+          if (localT <= 0) continue;
+          const st = weightedLanding(localT);
+          const vis = clamp(localT / 0.16);
+
+          const restBottom = L.lineTop - b.row * sq;
+          // Integer-snapped drawing so resting edges never split by a subpixel
+          const curH = Math.round(sq * st.squash);
+          const curW = Math.round(sq * (1 + (1 - st.squash) * 0.42));
+          const cxBlock = col.x + sq * 0.5;
+          const left = Math.round(cxBlock - curW * 0.5);
+          const bottomY = Math.round(restBottom - st.offset * dropDist);
+          const topY = bottomY - curH;
+          fillRectRGBA(left, topY, curW, curH, STEM_RGB, vis);
+
+          // Mirrored reflection square below waterline
+          const reflTopRest = L.lineBottom + b.row * sq;
+          const reflTop = Math.round(reflTopRest + st.offset * dropDist * 0.65);
+          const reflAlpha = vis * REFLECTION_ALPHA * lerp(0.14, 1.0, st.land);
+          fillRectRGBA(left, reflTop, curW, curH, STEM_RGB, reflAlpha);
+
+          // Subtle flat-square Minecraft-style dust on landing contact
+          const dustAge = enterMs - (b.start + landTimeMs);
+          if (dustAge >= 0 && dustAge <= 260) {
+            drawLandingDust(L, col.x, restBottom, sq, dustAge, b.row === 0 ? 1 : 0);
+          }
+        }
+      }
+      // Keep dust puffs visible even if block finished settling right after landing
+      if (!isBoot) {
+        for (const b of col.blocks) {
+          const dustAge = enterMs - (b.start + landTimeMs);
+          if (dustAge >= 0 && dustAge <= 260 && (b0Done && b1Done)) {
+            drawLandingDust(L, col.x, L.lineTop - b.row * sq, sq, dustAge, b.row === 0 ? 1 : 0);
+          }
+        }
+      }
+    }
+
+    const lw = L.w * lineSpan;
+    drawHorizonLine(L, L.lineTop, L.unit, L.cx - lw * 0.5, lw, lineAlpha);
+    drawStandardBar(L, progress, barAlpha, stageText);
+  }
+
+  // 3: Horizon Split — fast bar in, pillars approach from 3D vanishing point; bar clears (600ms), then true 1/Z fly-through with NO fade
+  function renderHorizonSplit(L, enterMs, exitMs, progress, stageText) {
+    const isBoot = sim.context.preRollMs === 0;
+
+    if (exitMs === null) {
+      let lineAlpha = 1, curtain = 1, approachZ = 1, pillarAlpha = 1, barAlpha = 1;
+      if (!isBoot) {
+        lineAlpha = easeOutCubic(span(enterMs, 0, 100));
+        curtain = easeOutCubic(span(enterMs, 80, 340));
+        // Walk up to the portal from the horizon vanishing point (0.22x -> 1.0x)
+        approachZ = lerp(0.22, 1.0, easeOutCubic(span(enterMs, 90, 480)));
+        pillarAlpha = easeOutCubic(span(enterMs, 90, 240));
+        barAlpha = easeOutCubic(span(enterMs, 200, 420));
+      }
+      const topH = L.lineTop * curtain;
+      const botH = (L.h - L.lineBottom) * curtain;
+      fillRectRGBA(0, L.lineTop - topH, L.w, topH, TILE_RGB, 1);
+      fillRectRGBA(0, L.lineBottom, L.w, botH, TILE_RGB, 1);
+      if (curtain > 0.01) {
+        fillRectRGBA(0, L.lineTop, L.w, L.unit, TILE_RGB, 1);
+      }
+
+      const projX = x => L.cx + (x - L.cx) * approachZ;
+      const projY = y => L.cy + (y - L.cy) * approachZ;
+      const sw = L.stemW * approachZ;
+      const sh = L.stemH * approachZ;
+      const upperTop = projY(L.lineTop - L.stemH);
+      const lowerTop = projY(L.lineBottom);
+      fillRectRGBA(projX(L.leftX), upperTop, sw, sh, STEM_RGB, pillarAlpha);
+      fillRectRGBA(projX(L.rightX), upperTop, sw, sh, STEM_RGB, pillarAlpha);
+      fillRectRGBA(projX(L.leftX), lowerTop, sw, sh, STEM_RGB, pillarAlpha * REFLECTION_ALPHA);
+      fillRectRGBA(projX(L.rightX), lowerTop, sw, sh, STEM_RGB, pillarAlpha * REFLECTION_ALPHA);
+
+      drawHorizonLine(L, L.lineTop, L.unit, 0, L.w, lineAlpha);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    // Stage 1: bar fades FIRST (0..600ms) while mark & backdrop stay still
+    if (exitMs < 600) {
+      const barAlpha = 1 - easeOutCubic(span(exitMs, 0, 600));
+      fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, 1);
+      drawFullMark(L, 1, REFLECTION_ALPHA, 1);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    // Stage 2: unified-zoom portal fly-through (600..1600ms)
+    // Expanding aperture, white pillars, and reflections share the exact same zoom factor
+    // so everything moves together as one rigid plane while the purple bar dissolves to clear.
+    const u = span(exitMs, 600, 1600);
+    const open = easeInOutQuad(u);
+    const zClear = Math.max(L.h / L.unit, (L.w * 0.5) / (2 * L.unit)) * 1.02;
+    const zoom = Math.pow(zClear, open);
+
+    // Project from exact Stage 1 edges relative to cy so odd L.unit has zero jump at u = 0
+    const topEdge = L.cy - (L.cy - L.lineTop) * zoom;
+    const botEdge = L.cy + (L.lineBottom - L.cy) * zoom;
+
+    if (topEdge > 0) fillRectRGBA(0, 0, L.w, topEdge, TILE_RGB, 1);
+    if (botEdge < L.h) fillRectRGBA(0, botEdge, L.w, L.h - botEdge, TILE_RGB, 1);
+
+    // Purple horizon bar fills the opening window and fades completely to see-through
+    const purpleAlpha = 1 - easeOutCubic(span(u, 0, 0.28));
+    if (purpleAlpha > 0.001) {
+      fillRectRGBA(0, topEdge, L.w, botEdge - topEdge, LINE_RGB, purpleAlpha);
+    }
+
+    // Pillars & reflections stay locked flush to topEdge / botEdge with the exact same zoom
+    const lx = L.cx + (L.leftX - L.cx) * zoom;
+    const rx = L.cx + (L.rightX - L.cx) * zoom;
+    const sw = L.stemW * zoom;
+    const sh = L.stemH * zoom;
+    fillRectRGBA(lx, topEdge - sh, sw, sh, STEM_RGB, 1);
+    fillRectRGBA(rx, topEdge - sh, sw, sh, STEM_RGB, 1);
+    fillRectRGBA(lx, botEdge, sw, sh, STEM_RGB, REFLECTION_ALPHA);
+    fillRectRGBA(rx, botEdge, sw, sh, STEM_RGB, REFLECTION_ALPHA);
+  }
+
+  // 4: Horizon Charge — synced dual progress (violet horizon line + white bottom bar), calm logo fade-out
+  function renderHorizonCharge(L, enterMs, exitMs, progress, stageText) {
+    const isBoot = sim.context.preRollMs === 0;
+    if (exitMs !== null) {
+      const barAlpha = 1 - easeOutCubic(span(exitMs, 0, 650));
+      const pulse = Math.sin(clamp(exitMs / 240) * Math.PI);
+      const exitFade = 1 - easeOutCubic(span(exitMs, 650, 1650));
+      const rgb = pulse > 0.05 ? mixRgb(LINE_RGB, LINE_GLOW_RGB, pulse * 0.85) : LINE_RGB;
+      fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, exitFade);
+      drawFullMark(L, exitFade, exitFade * REFLECTION_ALPHA, exitFade, rgb);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    const bgAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 0, 260));
+    const trackAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 30, 220));
+    const stemT = isBoot ? 1 : easeOutCubic(span(enterMs, 90, 440));
+    const barAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 120, 340));
+
+    fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, bgAlpha);
+
+    // Dim full-bleed track + bright center-out fill synced 1:1 with the white bottom bar
+    drawHorizonLine(L, L.lineTop, L.unit, 0, L.w, 0.20 * trackAlpha);
+    const fillHalf = (L.w * 0.5) * clamp(progress);
+    drawHorizonLine(L, L.lineTop, L.unit, L.cx - fillHalf, fillHalf * 2, trackAlpha);
+
+    // Gentle mirrored stems above & below the horizon line
+    const sh = L.stemH * stemT;
+    fillRectRGBA(L.leftX, L.lineTop - sh, L.stemW, sh, STEM_RGB, 1);
+    fillRectRGBA(L.rightX, L.lineTop - sh, L.stemW, sh, STEM_RGB, 1);
+    fillRectRGBA(L.leftX, L.lineBottom, L.stemW, sh, STEM_RGB, REFLECTION_ALPHA * stemT);
+    fillRectRGBA(L.rightX, L.lineBottom, L.stemW, sh, STEM_RGB, REFLECTION_ALPHA * stemT);
+
+    drawStandardBar(L, progress, barAlpha, stageText);
+  }
+
+  // 5: Horizon Part — calm rise enter, bar clears (650ms), cohesive top-up then bottom-down slide reveal (1000ms)
+  function renderHorizonPart(L, enterMs, exitMs, progress, stageText) {
+    const isBoot = sim.context.preRollMs === 0;
+    if (exitMs === null) {
+      const bgAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 0, 280));
+      const lineSpan = isBoot ? 1 : easeOutCubic(span(enterMs, 20, 280));
+      const riseT = isBoot ? 1 : easeOutCubic(span(enterMs, 80, 440));
+      const barAlpha = isBoot ? 1 : easeOutCubic(span(enterMs, 120, 360));
+      const yOff = (1 - riseT) * 6;
+
+      fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, bgAlpha);
+      const lw = L.w * lineSpan;
+      fillRectRGBA(L.leftX, L.lineTop - L.stemH + yOff, L.stemW, L.stemH, STEM_RGB, riseT);
+      fillRectRGBA(L.rightX, L.lineTop - L.stemH + yOff, L.stemW, L.stemH, STEM_RGB, riseT);
+      fillRectRGBA(L.leftX, L.lineBottom - yOff, L.stemW, L.stemH, STEM_RGB, riseT * REFLECTION_ALPHA);
+      fillRectRGBA(L.rightX, L.lineBottom - yOff, L.stemW, L.stemH, STEM_RGB, riseT * REFLECTION_ALPHA);
+      drawHorizonLine(L, L.lineTop, L.unit, L.cx - lw * 0.5, lw, bgAlpha);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    // Stage 1: bar clears FIRST (0..650ms)
+    if (exitMs < 650) {
+      const barAlpha = 1 - easeOutCubic(span(exitMs, 0, 650));
+      fillRectRGBA(0, 0, L.w, L.h, TILE_RGB, 1);
+      drawFullMark(L, 1, REFLECTION_ALPHA, 1);
+      drawStandardBar(L, progress, barAlpha, stageText);
+      return;
+    }
+
+    // Stage 2: staggered 2-stage redstone door (push-in -> brief latch hold -> solid pull-out, no fade)
+    const uTop = span(exitMs, 650, 1480);
+    const uBot = span(exitMs, 860, 1720);
+    const pushTop = Math.round(L.unit * 0.50);
+    const pushBot = Math.round(L.unit * 0.55);
+    const topShift = redstonePull(uTop, pushTop, L.lineTop);
+    const botShift = redstonePull(uBot, pushBot, L.h - L.lineTop);
+    // Oversize off-screen edges so inward push-in never exposes a gap at y=0 or y=h
+    const pad = Math.ceil(L.unit);
+
+    // Top half + upper stems riding upward together
+    fillRectRGBA(0, -pad - topShift, L.w, L.lineTop + pad, TILE_RGB, 1);
+    fillRectRGBA(L.leftX, L.lineTop - L.stemH - topShift, L.stemW, L.stemH, STEM_RGB, 1);
+    fillRectRGBA(L.rightX, L.lineTop - L.stemH - topShift, L.stemW, L.stemH, STEM_RGB, 1);
+
+    // Bottom half + reflections riding downward together
+    const botY = L.lineTop + botShift;
+    fillRectRGBA(0, botY, L.w, Math.max(0, L.h - L.lineTop) + pad, TILE_RGB, 1);
+    fillRectRGBA(L.leftX, L.lineBottom + botShift, L.stemW, L.stemH, STEM_RGB, REFLECTION_ALPHA);
+    fillRectRGBA(L.rightX, L.lineBottom + botShift, L.stemW, L.stemH, STEM_RGB, REFLECTION_ALPHA);
+    // Draw horizon bar last so the top half's inward push tucks cleanly under the seam
+    drawHorizonLine(L, botY, L.unit, 0, L.w, 1);
+  }
+
+  function mixRgb(rgbA, rgbB, t) {
+    const a = rgbA.split(',').map(Number);
+    const b = rgbB.split(',').map(Number);
+    return `${Math.round(lerp(a[0], b[0], t))}, ${Math.round(lerp(a[1], b[1], t))}, ${Math.round(lerp(a[2], b[2], t))}`;
+  }
+
+  // ---- Main Loop ----
+  function tick(now) {
+    const dtSec = Math.min(0.1, (now - lastFrameMs) / 1000);
+    lastFrameMs = now;
+    const L = getLayout(width, height);
+
+    if (!sim) resetRun();
+
+    // Advance state machine
+    if (sim.phase === 'pre') {
+      drawCoverImage(images[sim.context.preBg]);
+      const elapsed = now - sim.startMs;
+      statusEl.textContent = `preview: ${sim.context.preBg} · ${Math.round(elapsed)}ms`;
+      if (elapsed >= sim.context.preRollMs) {
+        sim.transitionStartMs = now;
+        sim.phase = 'enter';
+      }
+      requestAnimationFrame(tick);
+      return;
+    }
+
+    // Immediate underlying hard-cut on frame 1 of transition
+    drawCoverImage(images[sim.context.postBg]);
+
+    const t = now - sim.transitionStartMs;
+    const rawU = clamp(t / sim.speed.loadMs);
+    sim.rawProgress = sim.speed.curve(rawU);
+
+    // Horizon / Vanilla exponential bar smoothing: 1 - 0.85^deltaTicks
+    let deltaTicks = dtSec * 20.0;
+    if (deltaTicks > 7.0) deltaTicks = 0.5;
+    const ease = 1 - Math.pow(0.85, deltaTicks);
+    sim.smoothProgress = clamp(sim.smoothProgress + ease * (sim.rawProgress - sim.smoothProgress));
+    if (rawU >= 1 && sim.concept.waitForFullBar && sim.smoothProgress >= 0.988) {
+      sim.smoothProgress = 1.0;
+    }
+
+    if (sim.phase !== 'exit' && sim.phase !== 'done') {
+      const effectiveEnter = sim.context.preRollMs === 0 ? 0 : sim.concept.enterMs;
+      const enterDone = t >= effectiveEnter;
+      const loadDone = rawU >= 1;
+      const startFloorMet = t >= sim.concept.minStartHoldMs;
+      const dwellMet = t >= effectiveEnter + sim.concept.minDwellMs;
+
+      let barReady = true;
+      if (sim.concept.waitForFullBar) {
+        if (loadDone && sim.smoothProgress >= 1.0) {
+          if (sim.fullAtMs === null) sim.fullAtMs = now;
+          barReady = (now - sim.fullAtMs) >= sim.concept.fullHoldMs;
+        } else {
+          barReady = false;
+        }
+      }
+
+      if (loadDone && startFloorMet && dwellMet && enterDone && barReady) {
+        sim.phase = 'exit';
+        sim.exitStartMs = now;
+      } else if (enterDone) {
+        sim.phase = 'load';
+      } else {
+        sim.phase = 'enter';
+      }
+    }
+
+    const exitMs = sim.exitStartMs === null ? null : now - sim.exitStartMs;
+    if (sim.phase === 'exit' && exitMs >= sim.concept.exitMs) {
+      sim.phase = 'done';
+      sim.totalMs = Math.round(t);
+    }
+
+    const stageText = sim.phase === 'done' ? '' : currentStageText();
+
+    if (sim.phase !== 'done') {
+      switch (sim.concept.id) {
+        case 0: renderVanilla(L, t, exitMs, sim.smoothProgress, stageText); break;
+        case 1: renderHorizonRise(L, t, exitMs, sim.smoothProgress, stageText); break;
+        case 2: renderWeightedSettle(L, t, exitMs, sim.smoothProgress, stageText); break;
+        case 3: renderHorizonSplit(L, t, exitMs, sim.smoothProgress, stageText); break;
+        case 4: renderHorizonCharge(L, t, exitMs, sim.smoothProgress, stageText); break;
+        case 5: renderHorizonPart(L, t, exitMs, sim.smoothProgress, stageText); break;
+      }
+      let phaseLabel = sim.phase;
+      if (sim.phase === 'exit') {
+        phaseLabel = exitMs < sim.concept.barClearMs ? 'bar clear' : 'fade out';
+      }
+      statusEl.textContent = `${phaseLabel} · ${Math.round(sim.smoothProgress * 100)}% · ${Math.round(t)}ms`;
+    } else {
+      statusEl.textContent = `done · total ${sim.totalMs}ms`;
+    }
+
+    requestAnimationFrame(tick);
+  }
+
+  // ---- Controls & Hotkeys ----
+  document.getElementById('concepts').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-concept]');
+    if (!btn) return;
+    activeConcept = Number(btn.dataset.concept);
+    resetRun();
+  });
+  document.getElementById('contexts').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-context]');
+    if (!btn) return;
+    activeContext = btn.dataset.context;
+    resetRun();
+  });
+  document.getElementById('speeds').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-speed]');
+    if (!btn) return;
+    activeSpeed = btn.dataset.speed;
+    resetRun();
+  });
+  document.getElementById('replay').addEventListener('click', resetRun);
+  canvas.addEventListener('click', resetRun);
+
+  const toggleClean = force => {
+    if (typeof force === 'boolean') {
+      document.body.classList.toggle('clean', force);
+    } else {
+      document.body.classList.toggle('clean');
+    }
+  };
+  document.getElementById('clean').addEventListener('click', () => toggleClean(true));
+
+  window.addEventListener('keydown', e => {
+    if (e.key >= '0' && e.key <= '5') {
+      activeConcept = Number(e.key);
+      resetRun();
+    } else if (e.code === 'Space') {
+      e.preventDefault();
+      resetRun();
+    } else if (e.key === 'h' || e.key === 'H') {
+      toggleClean();
+    } else if (e.key === 'Escape' && document.body.classList.contains('clean')) {
+      toggleClean(false);
+    }
+  });
+
+  resetRun();
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
