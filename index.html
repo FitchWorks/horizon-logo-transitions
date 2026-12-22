@@ -54,6 +54,31 @@
   body.clean .dock {
     display: none;
   }
+  .restore {
+    display: none;
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 20;
+    opacity: 0;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: opacity 220ms ease, background 120ms ease;
+  }
+  body.clean .restore {
+    display: inline-flex;
+    align-items: center;
+  }
+  body.clean .restore.hint {
+    opacity: 0.55;
+  }
+  body.clean .restore:hover,
+  body.clean .restore:focus-visible {
+    opacity: 0.95;
+  }
   .row {
     display: flex;
     flex-wrap: wrap;
@@ -123,15 +148,16 @@
 </head>
 <body>
 <canvas id="stage"></canvas>
+<button id="restore" class="restore" type="button" aria-label="Show menu">Show menu</button>
 
 <div class="dock" id="dock">
   <div class="row" id="concepts">
     <button data-concept="0"><span class="key">0</span>Vanilla / Horizon</button>
     <button data-concept="1" class="active"><span class="key">1</span>Horizon Rise</button>
     <button data-concept="2"><span class="key">2</span>Weighted Settle</button>
-    <button data-concept="3"><span class="key">3</span>Horizon Split</button>
-    <button data-concept="4"><span class="key">4</span>Horizon Charge</button>
-    <button data-concept="5"><span class="key">5</span>Horizon Part</button>
+    <button data-concept="3"><span class="key">3</span>Portal Passthrough</button>
+    <button data-concept="4"><span class="key">4</span>Charging Up</button>
+    <button data-concept="5"><span class="key">5</span>Piston Door</button>
   </div>
   <div class="row">
     <div class="row" id="contexts">
@@ -273,7 +299,7 @@
     },
     {
       id: 3,
-      name: 'Horizon Split',
+      name: 'Portal Passthrough',
       tagline: 'Fast violet bar, pillars approach from horizon depth; bar clears (600ms), then purple bar dissolves as pillars zoom glued to horizon',
       enterMs: 500,
       barClearMs: 600,
@@ -285,7 +311,7 @@
     },
     {
       id: 4,
-      name: 'Horizon Charge',
+      name: 'Charging Up',
       tagline: 'Synced dual progress (violet horizon line + white bar); bar clears (650ms), full logo fades calmly (1000ms)',
       enterMs: 460,
       barClearMs: 650,
@@ -297,7 +323,7 @@
     },
     {
       id: 5,
-      name: 'Horizon Part',
+      name: 'Piston Door',
       tagline: 'Calm rise enter, bar clears (650ms), then staggered 2-stage redstone door push-in / pull-out (no fade)',
       enterMs: 480,
       barClearMs: 650,
@@ -970,14 +996,21 @@
   document.getElementById('replay').addEventListener('click', resetRun);
   canvas.addEventListener('click', resetRun);
 
+  const restoreBtn = document.getElementById('restore');
+  let restoreHintTimer = null;
   const toggleClean = force => {
-    if (typeof force === 'boolean') {
-      document.body.classList.toggle('clean', force);
-    } else {
-      document.body.classList.toggle('clean');
+    const next = typeof force === 'boolean' ? force : !document.body.classList.contains('clean');
+    document.body.classList.toggle('clean', next);
+    clearTimeout(restoreHintTimer);
+    restoreBtn.classList.remove('hint');
+    if (next) {
+      // Briefly show the corner button so mouse/touch users know where to tap, then fade to 0 for clean capture
+      restoreBtn.classList.add('hint');
+      restoreHintTimer = setTimeout(() => restoreBtn.classList.remove('hint'), 1600);
     }
   };
   document.getElementById('clean').addEventListener('click', () => toggleClean(true));
+  restoreBtn.addEventListener('click', () => toggleClean(false));
 
   window.addEventListener('keydown', e => {
     if (e.key >= '0' && e.key <= '5') {
