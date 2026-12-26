@@ -165,14 +165,15 @@
     <span class="sep"></span>
     <button id="replay" class="primary">Replay (Space)</button>
     <button id="pause">Pause (P)</button>
+    <button id="console-toggle" class="active">Console (C)</button>
     <button id="clean">Clean Capture (H)</button>
   </div>
   <div class="scrub-wrap">
-    <input id="scrub" type="range" min="0" max="2.5" step="0.005" value="0" aria-label="Animation time in seconds" />
+    <input id="scrub" type="range" min="0" max="1.8" step="0.005" value="0" aria-label="Animation time in seconds" />
     <span class="status" id="status">t = 0.00s</span>
   </div>
   <div class="meta">
-    <span>Port of <code>ui_theme::draw_boot_at(t)</code> (PR #25599) · sound omitted (vanilla beacon/activate.ogg)</span>
+    <span>Port of <code>ui_theme::draw_boot_at</code> &amp; <code>draw_boot_log</code> (#25599 / #28616 / #28739) · <code>BOOT_SPEED = 1.35</code> (1.5s)</span>
     <span class="status" id="phase"></span>
   </div>
 </div>
@@ -183,11 +184,28 @@
 
   // ---- Exact constants & helpers from crates/horizon-client/src/ui_theme.rs ----
   const BOOT_GLOW = 0x5ab4ff;
-  const MAX_T = 2.5;
+  const BOOT_SPEED = 1.35; // PR #28616: settles within 1.5s
+  const LOG_COLOR = 0x9ba1a6;
+  const MICRO_SIZE = 11.0;
+  const MAX_T = 1.8;
   const WORD = 'Horizon';
   const TAGLINE = 'Rust based minecraft client';
   const WORD_FONT = '500 {size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
   const MONO_FONT = '400 {size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+  // Sample startup log stream (deterministic by simTime so scrubbing replays cleanly)
+  const BOOT_LOG_EVENTS = [
+    [0.04, 'Horizon: starting client (26.4.1)'],
+    [0.14, 'loading options.txt'],
+    [0.24, 'opening prepared resources: .local/horizon-client/26.4.1'],
+    [0.36, 'renderer.boot: initializing wgpu device'],
+    [0.54, 'renderer.boot: compiling core GUI pipelines'],
+    [0.72, 'audio: opening default output device'],
+    [0.92, 'loader: reading font atlas and title splashes'],
+    [1.10, 'loader: decoding panorama textures'],
+    [1.26, 'Horizon: loading the title artwork after 1260 ms'],
+    [1.42, 'ready: handing off to title screen'],
+  ];
 
   const clamp = (v, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v;
 
@@ -230,6 +248,7 @@
   const statusEl = document.getElementById('status');
   const phaseEl = document.getElementById('phase');
   const pauseBtn = document.getElementById('pause');
+  const consoleBtn = document.getElementById('console-toggle');
   const restoreBtn = document.getElementById('restore');
 
   let width = 1280;
@@ -252,14 +271,20 @@
     return ctx.measureText(text).width;
   }
 
-  function drawBootAt(t) {
+  function bootWordmarkSizes() {
+    const size = Math.min(Math.max(width / 16.0, 32.0), 96.0);
+    const small = Math.min(Math.max(size * 0.25, MICRO_SIZE), 18.0);
+    const block = size * 1.45 + small * 0.6 + small * 1.5;
+    return { size, small, block };
+  }
+
+  function drawBootAt(rawT) {
+    const t = rawT * BOOT_SPEED;
     // Pure black background
     ctx.fillStyle = '#000000';
     ctx.fillRect(0, 0, width, height);
 
-    const size = Math.min(Math.max(width / 16.0, 32.0), 96.0);
-    const small = Math.min(Math.max(size * 0.25, 11.0), 18.0);
-    const block = size * 1.45 + small * 0.6 + small * 1.5;
+    const { size, small, block } = bootWordmarkSizes();
     const top = (height - block) / 2.0;
     const left = (width - measure(WORD_FONT, size, WORD)) / 2.0;
 
@@ -335,16 +360,89 @@
     }
   }
 
-  function describePhase(t) {
+  // Exact port of ui_theme::wrapping_lines
+  function wrappingLines(fontStr, size, text, maxW) {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(' ')) {
+      const candidate = line ? `${line} ${word}` : word;
+      if (measure(fontStr, size, candidate) <= maxW) {
+        line = candidate;
+        continue;
+      }
+      if (line) {
+        lines.push(line);
+        line = '';
+        if (measure(fontStr, size, word) <= maxW) {
+          line = word;
+          continue;
+        }
+      }
+      let rem = word;
+      while (rem.length > 0) {
+        if (measure(fontStr, size, rem) <= maxW) {
+          line = rem;
+          break;
+        }
+        let end = 0;
+        let idx = 0;
+        for (const ch of rem) {
+          const next = idx + ch.length;
+          if (idx > 0 && measure(fontStr, size, rem.slice(0, next)) > maxW) break;
+          end = next;
+          idx = next;
+        }
+        lines.push(rem.slice(0, end));
+        rem = rem.slice(end);
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  }
+
+  // Exact port of ui_theme::draw_boot_log (PR #28739)
+  function drawBootLog(logs) {
+    if (!logs.length) return;
+    const size = MICRO_SIZE;
+    const line = MICRO_SIZE * 1.5;
+    const pad = 16.0;
+    const { block } = bootWordmarkSizes();
+    const top = (height + block) / 2.0 + pad;
+    const maxW = width / 2.0 - pad * 2.0;
+    const maxRows = Math.min(24, Math.floor((height - pad - top) / line));
+    if (maxRows <= 0 || maxW < size * 2.0) return;
+
+    ctx.font = MONO_FONT.replace('{size}', size.toFixed(2));
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = rgba(LOG_COLOR, 1.0);
+
+    let y = height - pad - line;
+    let drawn = 0;
+    outer: for (let i = logs.length - 1; i >= 0; i--) {
+      const raw = logs[i].length > 1024 ? `${logs[i].slice(0, 1024)}…` : logs[i];
+      const chunks = wrappingLines(MONO_FONT, size, raw, maxW);
+      for (let j = chunks.length - 1; j >= 0; j--) {
+        if (drawn === maxRows) break outer;
+        ctx.fillText(chunks[j], pad, y);
+        y -= line;
+        drawn++;
+      }
+    }
+  }
+
+  function describePhase(rawT) {
+    const t = rawT * BOOT_SPEED;
     if (t < 0.55) return 'decoding blocks';
     if (t < 1.21) return 'locking letters';
-    if (t < 1.91) return 'cooling & tagline';
+    if (t < 2.0) return 'cooling & tagline';
     return 'holding';
   }
 
   // ---- Playback state ----
   let simTime = 0;
   let paused = false;
+  let showConsole = true;
   let scrubbing = false;
   let lastNow = performance.now();
 
@@ -363,6 +461,11 @@
     lastNow = performance.now();
   }
 
+  function toggleConsole() {
+    showConsole = !showConsole;
+    consoleBtn.classList.toggle('active', showConsole);
+  }
+
   function frame(now) {
     const dt = Math.min(0.1, (now - lastNow) / 1000);
     lastNow = now;
@@ -370,6 +473,10 @@
       simTime = Math.min(MAX_T, simTime + dt);
     }
     drawBootAt(simTime);
+    if (showConsole) {
+      const visibleLogs = BOOT_LOG_EVENTS.filter(([at]) => simTime >= at).map(([, msg]) => msg);
+      drawBootLog(visibleLogs);
+    }
     if (!scrubbing) scrub.value = simTime.toFixed(3);
     statusEl.textContent = `t = ${simTime.toFixed(2)}s`;
     phaseEl.textContent = describePhase(simTime);
@@ -380,6 +487,7 @@
   document.getElementById('replay').addEventListener('click', replay);
   canvas.addEventListener('click', replay);
   pauseBtn.addEventListener('click', () => setPaused(!paused));
+  consoleBtn.addEventListener('click', toggleConsole);
 
   scrub.addEventListener('pointerdown', () => { scrubbing = true; });
   scrub.addEventListener('pointerup', () => { scrubbing = false; lastNow = performance.now(); });
@@ -408,6 +516,8 @@
       replay();
     } else if (e.key === 'p' || e.key === 'P') {
       setPaused(!paused);
+    } else if (e.key === 'c' || e.key === 'C') {
+      toggleConsole();
     } else if (e.key === 'h' || e.key === 'H') {
       toggleClean();
     } else if (e.key === 'Escape' && document.body.classList.contains('clean')) {
