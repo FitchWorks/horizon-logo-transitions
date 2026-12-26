@@ -92,7 +92,7 @@
     background: var(--panel-border);
     margin: 0 3px;
   }
-  button {
+  button, .nav-link {
     appearance: none;
     border: 1px solid rgba(236, 237, 243, 0.12);
     background: rgba(236, 237, 243, 0.05);
@@ -101,10 +101,11 @@
     padding: 7px 10px;
     border-radius: 8px;
     cursor: pointer;
+    text-decoration: none;
     transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
     white-space: nowrap;
   }
-  button:hover {
+  button:hover, .nav-link:hover {
     background: rgba(236, 237, 243, 0.12);
     color: var(--text);
   }
@@ -174,6 +175,7 @@
     <span class="sep"></span>
     <button id="replay" class="primary">Replay</button>
     <button id="clean">Clean Capture (H)</button>
+    <a class="nav-link" href="boot.html">Boot Wordmark →</a>
   </div>
   <div class="meta">
     <span id="tagline"></span>

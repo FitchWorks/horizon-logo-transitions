@@ -1,0 +1,422 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Horizon Boot Wordmark Preview</title>
+<style>
+  :root {
+    --bg: #000000;
+    --panel: rgba(14, 16, 22, 0.78);
+    --panel-border: rgba(236, 237, 243, 0.14);
+    --text: #ecedef;
+    --muted: rgba(236, 237, 243, 0.62);
+    --accent: #5ab4ff;
+    --accent-soft: rgba(90, 180, 255, 0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: pointer;
+  }
+  .dock {
+    position: fixed;
+    left: 50%;
+    bottom: 18px;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 24px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border-radius: 14px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.52);
+    z-index: 10;
+    transition: opacity 180ms ease;
+  }
+  body.clean .dock {
+    display: none;
+  }
+  .restore {
+    display: none;
+    position: fixed;
+    right: 14px;
+    bottom: 14px;
+    z-index: 20;
+    opacity: 0;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    color: var(--text);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    transition: opacity 220ms ease, background 120ms ease;
+  }
+  body.clean .restore {
+    display: inline-flex;
+    align-items: center;
+  }
+  body.clean .restore.hint {
+    opacity: 0.55;
+  }
+  body.clean .restore:hover,
+  body.clean .restore:focus-visible {
+    opacity: 0.95;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 6px;
+  }
+  .sep {
+    width: 1px;
+    height: 18px;
+    background: var(--panel-border);
+    margin: 0 3px;
+  }
+  button, .nav-link {
+    appearance: none;
+    border: 1px solid rgba(236, 237, 243, 0.12);
+    background: rgba(236, 237, 243, 0.05);
+    color: var(--muted);
+    font: 500 12px/1 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif;
+    padding: 7px 10px;
+    border-radius: 8px;
+    cursor: pointer;
+    text-decoration: none;
+    transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
+    white-space: nowrap;
+  }
+  button:hover, .nav-link:hover {
+    background: rgba(236, 237, 243, 0.12);
+    color: var(--text);
+  }
+  button.active {
+    background: var(--accent-soft);
+    border-color: rgba(90, 180, 255, 0.65);
+    color: #fff;
+  }
+  button.primary {
+    background: rgba(90, 180, 255, 0.9);
+    border-color: transparent;
+    color: #081018;
+    font-weight: 600;
+  }
+  button.primary:hover {
+    background: #77c2ff;
+  }
+  .scrub-wrap {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-width: 280px;
+    padding: 0 2px;
+  }
+  input[type="range"] {
+    flex: 1;
+    accent-color: var(--accent);
+    height: 4px;
+    cursor: pointer;
+  }
+  .meta {
+    width: 100%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 0 4px;
+  }
+  .status {
+    font-variant-numeric: tabular-nums;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    color: rgba(236, 237, 243, 0.8);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+<button id="restore" class="restore" type="button" aria-label="Show menu">Show menu</button>
+
+<div class="dock" id="dock">
+  <div class="row">
+    <a class="nav-link" href="index.html">← Reload Transitions</a>
+    <span class="sep"></span>
+    <button id="replay" class="primary">Replay (Space)</button>
+    <button id="pause">Pause (P)</button>
+    <button id="clean">Clean Capture (H)</button>
+  </div>
+  <div class="scrub-wrap">
+    <input id="scrub" type="range" min="0" max="2.5" step="0.005" value="0" aria-label="Animation time in seconds" />
+    <span class="status" id="status">t = 0.00s</span>
+  </div>
+  <div class="meta">
+    <span>Port of <code>ui_theme::draw_boot_at(t)</code> (PR #25599) · sound omitted (vanilla beacon/activate.ogg)</span>
+    <span class="status" id="phase"></span>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ---- Exact constants & helpers from crates/horizon-client/src/ui_theme.rs ----
+  const BOOT_GLOW = 0x5ab4ff;
+  const MAX_T = 2.5;
+  const WORD = 'Horizon';
+  const TAGLINE = 'Rust based minecraft client';
+  const WORD_FONT = '500 {size}px -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif';
+  const MONO_FONT = '400 {size}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+
+  const clamp = (v, lo = 0, hi = 1) => v < lo ? lo : v > hi ? hi : v;
+
+  // 0 before a, 1 after b, cubic smoothstep in between
+  function smooth(a, b, t) {
+    const x = clamp((t - a) / (b - a));
+    return x * x * (3.0 - 2.0 * x);
+  }
+
+  // Exact 32-bit pseudo-random hash from ui_theme::noise
+  function noise(seed, salt) {
+    let h = (Math.imul(seed >>> 0, 0x9e3779b9) ^ Math.imul(salt >>> 0, 0x85ebca6b)) >>> 0;
+    h = (h ^ (h >>> 15)) >>> 0;
+    h = Math.imul(h, 0x2c1b3c6d) >>> 0;
+    h = (h ^ (h >>> 12)) >>> 0;
+    return (h & 0xffffff) / 16777216.0;
+  }
+
+  // Blend RGB integer a toward b by k
+  function mix(a, b, k) {
+    const ch = shift => {
+      const x = (a >> shift) & 0xff;
+      const y = (b >> shift) & 0xff;
+      return (Math.round(x + (y - x) * k) & 0xff) << shift;
+    };
+    return (ch(16) | ch(8) | ch(0)) >>> 0;
+  }
+
+  function rgba(rgb, a) {
+    const r = (rgb >> 16) & 0xff;
+    const g = (rgb >> 8) & 0xff;
+    const b = rgb & 0xff;
+    return `rgba(${r}, ${g}, ${b}, ${clamp(a)})`;
+  }
+
+  // ---- Canvas setup ----
+  const canvas = document.getElementById('stage');
+  const ctx = canvas.getContext('2d');
+  const scrub = document.getElementById('scrub');
+  const statusEl = document.getElementById('status');
+  const phaseEl = document.getElementById('phase');
+  const pauseBtn = document.getElementById('pause');
+  const restoreBtn = document.getElementById('restore');
+
+  let width = 1280;
+  let height = 720;
+  let dpr = 1;
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function measure(fontStr, size, text) {
+    ctx.font = fontStr.replace('{size}', size.toFixed(2));
+    return ctx.measureText(text).width;
+  }
+
+  function drawBootAt(t) {
+    // Pure black background
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, width, height);
+
+    const size = Math.min(Math.max(width / 16.0, 32.0), 96.0);
+    const small = Math.min(Math.max(size * 0.25, 11.0), 18.0);
+    const block = size * 1.45 + small * 0.6 + small * 1.5;
+    const top = (height - block) / 2.0;
+    const left = (width - measure(WORD_FONT, size, WORD)) / 2.0;
+
+    // Sparks drifting up around the wordmark while it decodes
+    const sparks = 1.0 - smooth(1.2, 2.0, t);
+    if (sparks > 0.0) {
+      for (let k = 0; k < 18; k++) {
+        const x = width / 2.0 + (noise(k, 1) - 0.5) * size * 5.0;
+        const y = top + size * 0.7 + (noise(k, 2) - 0.5) * size * 1.6 - t * size * 0.25;
+        const twinkle = 0.5 + 0.5 * Math.sin(t * 9.0 + noise(k, 3) * 6.3);
+        const a = sparks * smooth(0.1, 0.4, t) * twinkle;
+        const s = size * 0.035 * (1.0 + noise(k, 4));
+        ctx.fillStyle = rgba(BOOT_GLOW, a * 0.9);
+        ctx.fillRect(x, y, s, s);
+      }
+    }
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const wordFont = WORD_FONT.replace('{size}', size.toFixed(2));
+
+    for (let i = 0; i < WORD.length; i++) {
+      const ch = WORD[i];
+      const x = left + measure(WORD_FONT, size, WORD.slice(0, i));
+      const w = measure(WORD_FONT, size, ch);
+      const shows = 0.08 * i;
+      const locks = 0.55 + 0.11 * i;
+
+      if (t < shows) continue;
+
+      if (t < locks) {
+        // Scrambling: 3 glowing blocks inside the letter's cell, reshuffled every 70 ms
+        const step = Math.floor(t / 0.07) >>> 0;
+        const cy = top + size * 0.38;
+        const chH = size * 0.74;
+        for (let b = 0; b < 3; b++) {
+          const seed = (i * 97 + step * 13 + b) >>> 0;
+          const bw = w * (0.3 + 0.5 * noise(seed, 5));
+          const bh = chH * (0.25 + 0.45 * noise(seed, 6));
+          const bx = x + (w - bw) * noise(seed, 7);
+          const by = cy + (chH - bh) * noise(seed, 8);
+          ctx.fillStyle = rgba(BOOT_GLOW, 0.25);
+          ctx.fillRect(bx - 1.5, by - 1.5, bw + 3.0, bh + 3.0);
+          ctx.fillStyle = rgba(mix(BOOT_GLOW, 0xffffff, 0.3), 0.95);
+          ctx.fillRect(bx, by, bw, bh);
+        }
+        continue;
+      }
+
+      // Locked: blue glow cools to pure white over 0.70 s
+      const cool = smooth(locks, locks + 0.7, t);
+      const glow = 1.0 - cool;
+      ctx.font = wordFont;
+      if (glow > 0.0) {
+        ctx.fillStyle = rgba(BOOT_GLOW, 0.35 * glow);
+        ctx.fillText(ch, x - 2.0, top);
+        ctx.fillText(ch, x + 2.0, top);
+        ctx.fillText(ch, x, top - 2.0);
+        ctx.fillText(ch, x, top + 2.0);
+      }
+      ctx.fillStyle = rgba(mix(BOOT_GLOW, 0xffffff, 0.35 + 0.65 * cool), 1.0);
+      ctx.fillText(ch, x, top);
+    }
+
+    // Tagline fades in from 1.30 s to 1.90 s
+    const tag = smooth(1.3, 1.9, t);
+    if (tag > 0.0) {
+      ctx.font = MONO_FONT.replace('{size}', small.toFixed(2));
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = rgba(mix(BOOT_GLOW, 0x9ba1a6, tag), tag);
+      ctx.fillText(TAGLINE, width / 2.0, top + size * 1.45 + small * 0.6);
+    }
+  }
+
+  function describePhase(t) {
+    if (t < 0.55) return 'decoding blocks';
+    if (t < 1.21) return 'locking letters';
+    if (t < 1.91) return 'cooling & tagline';
+    return 'holding';
+  }
+
+  // ---- Playback state ----
+  let simTime = 0;
+  let paused = false;
+  let scrubbing = false;
+  let lastNow = performance.now();
+
+  function replay() {
+    simTime = 0;
+    paused = false;
+    pauseBtn.classList.remove('active');
+    pauseBtn.textContent = 'Pause (P)';
+    lastNow = performance.now();
+  }
+
+  function setPaused(next) {
+    paused = next;
+    pauseBtn.classList.toggle('active', paused);
+    pauseBtn.textContent = paused ? 'Resume (P)' : 'Pause (P)';
+    lastNow = performance.now();
+  }
+
+  function frame(now) {
+    const dt = Math.min(0.1, (now - lastNow) / 1000);
+    lastNow = now;
+    if (!paused && !scrubbing && simTime < MAX_T) {
+      simTime = Math.min(MAX_T, simTime + dt);
+    }
+    drawBootAt(simTime);
+    if (!scrubbing) scrub.value = simTime.toFixed(3);
+    statusEl.textContent = `t = ${simTime.toFixed(2)}s`;
+    phaseEl.textContent = describePhase(simTime);
+    requestAnimationFrame(frame);
+  }
+
+  // ---- Controls & Hotkeys ----
+  document.getElementById('replay').addEventListener('click', replay);
+  canvas.addEventListener('click', replay);
+  pauseBtn.addEventListener('click', () => setPaused(!paused));
+
+  scrub.addEventListener('pointerdown', () => { scrubbing = true; });
+  scrub.addEventListener('pointerup', () => { scrubbing = false; lastNow = performance.now(); });
+  scrub.addEventListener('input', () => {
+    simTime = Number(scrub.value);
+    setPaused(true);
+  });
+
+  let restoreHintTimer = null;
+  const toggleClean = force => {
+    const next = typeof force === 'boolean' ? force : !document.body.classList.contains('clean');
+    document.body.classList.toggle('clean', next);
+    clearTimeout(restoreHintTimer);
+    restoreBtn.classList.remove('hint');
+    if (next) {
+      restoreBtn.classList.add('hint');
+      restoreHintTimer = setTimeout(() => restoreBtn.classList.remove('hint'), 1600);
+    }
+  };
+  document.getElementById('clean').addEventListener('click', () => toggleClean(true));
+  restoreBtn.addEventListener('click', () => toggleClean(false));
+
+  window.addEventListener('keydown', e => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      replay();
+    } else if (e.key === 'p' || e.key === 'P') {
+      setPaused(!paused);
+    } else if (e.key === 'h' || e.key === 'H') {
+      toggleClean();
+    } else if (e.key === 'Escape' && document.body.classList.contains('clean')) {
+      toggleClean(false);
+    }
+  });
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
