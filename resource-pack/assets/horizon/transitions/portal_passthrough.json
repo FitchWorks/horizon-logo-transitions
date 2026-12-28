@@ -1,0 +1,56 @@
+{
+  "timing": {
+    "enter_ms": 500,
+    "min_dwell_ms": 180,
+    "wait_for_full_bar": true,
+    "full_hold_ms": 120,
+    "bar_clear_ms": 600,
+    "exit_ms": 1000
+  },
+  "bar": { "enter": [200, 420, "out_cubic"], "clear_ease": "out_cubic" },
+  "layers": [
+    {
+      "type": "group",
+      "exit": {
+        "zoom": { "from": 1.0, "to": "clear", "at": [0, 1000], "ease": "in_out_quad", "curve": "exp" }
+      },
+      "children": [
+        {
+          "type": "rect", "color": "$background", "anchor": "horizon_top", "pivot": "bottom",
+          "w": "100w", "h": "100h",
+          "enter": { "scale_y": [0, 1, 80, 340, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$background", "anchor": "horizon_bottom", "pivot": "top",
+          "w": "100w", "h": "100h",
+          "enter": { "scale_y": [0, 1, 80, 340, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$background", "anchor": "horizon_top", "pivot": "top",
+          "w": "100w", "h": "1u",
+          "phases": ["enter", "hold", "bar_clear"],
+          "enter": { "alpha": [0, 1, 80, 100, "linear"] }
+        },
+        {
+          "type": "group",
+          "enter": {
+            "zoom": { "from": 0.22, "to": 1.0, "at": [90, 480], "ease": "out_cubic" },
+            "alpha": [0, 1, 90, 240, "out_cubic"]
+          },
+          "children": [
+            { "type": "rect", "color": "$stem",       "anchor": "horizon_top",    "pivot": "bottom_left", "x": "-4u", "w": "2u", "h": "4u" },
+            { "type": "rect", "color": "$stem",       "anchor": "horizon_top",    "pivot": "bottom_left", "x": "2u",  "w": "2u", "h": "4u" },
+            { "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",    "x": "-4u", "w": "2u", "h": "4u" },
+            { "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",    "x": "2u",  "w": "2u", "h": "4u" }
+          ]
+        },
+        {
+          "type": "rect", "color": "$accent", "anchor": "horizon_top", "pivot": "top",
+          "w": "100w", "h": "1u",
+          "enter": { "alpha": [0, 1, 0, 100, "out_cubic"] },
+          "exit":  { "alpha": [1, 0, 0, 280, "out_cubic"] }
+        }
+      ]
+    }
+  ]
+}
