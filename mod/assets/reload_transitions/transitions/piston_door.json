@@ -1,0 +1,79 @@
+{
+  "input_unlock_at": 0.55,
+  "timing": {
+    "enter_ms": 480,
+    "min_dwell_ms": 180,
+    "wait_for_full_bar": true,
+    "full_hold_ms": 120,
+    "bar_clear_ms": 320,
+    "exit_ms": 1070
+  },
+  "bar": { "enter": [120, 360, "out_cubic"], "clear_ease": "out_cubic" },
+  "layers": [
+    {
+      "type": "group",
+      "exit": {
+        "dy": [
+          { "ms": 0,   "v": "0" },
+          { "ms": 141, "v": "0.5u",  "ease": "out_cubic" },
+          { "ms": 199, "v": "0.5u" },
+          { "ms": 830, "v": "-50h",  "ease": "in_out_cubic" }
+        ]
+      },
+      "children": [
+        {
+          "type": "rect", "color": "$background", "anchor": "horizon_top", "pivot": "bottom",
+          "w": "100w", "h": "100h",
+          "enter": { "alpha": [0, 1, 0, 280, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom_left",
+          "x": "-4u", "w": "2u", "h": "4u",
+          "enter": { "dy": ["6px", "0", 80, 440, "out_cubic"], "alpha": [0, 1, 80, 440, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom_left",
+          "x": "2u", "w": "2u", "h": "4u",
+          "enter": { "dy": ["6px", "0", 80, 440, "out_cubic"], "alpha": [0, 1, 80, 440, "out_cubic"] }
+        }
+      ]
+    },
+    {
+      "type": "group",
+      "exit": {
+        "dy": [
+          { "ms": 210,  "v": "0" },
+          { "ms": 356,  "v": "-0.55u",     "ease": "out_cubic" },
+          { "ms": 416,  "v": "-0.55u" },
+          { "ms": 1070, "v": "50h + 0.5u", "ease": "in_out_cubic" }
+        ]
+      },
+      "children": [
+        {
+          "type": "rect", "color": "$background", "anchor": "horizon_top", "pivot": "top",
+          "w": "100w", "h": "100h",
+          "enter": { "alpha": [0, 1, 0, 280, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",
+          "x": "-4u", "w": "2u", "h": "4u",
+          "enter": { "dy": ["-6px", "0", 80, 440, "out_cubic"], "alpha": [0, 1, 80, 440, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",
+          "x": "2u", "w": "2u", "h": "4u",
+          "enter": { "dy": ["-6px", "0", 80, 440, "out_cubic"], "alpha": [0, 1, 80, 440, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$accent", "anchor": "horizon_top", "pivot": "top",
+          "w": "100w", "h": "1u",
+          "enter": {
+            "scale_x": [0, 1, 20, 280, "out_cubic"],
+            "alpha": [0, 1, 0, 280, "out_cubic"]
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.74, 0, 1100, "in_out_quad"] }
+        }
+      ]
+    }
+  ]
+}

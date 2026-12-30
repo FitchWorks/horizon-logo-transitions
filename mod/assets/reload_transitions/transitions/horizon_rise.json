@@ -1,0 +1,61 @@
+{
+  "timing": {
+    "enter_ms": 700,
+    "min_dwell_ms": 180,
+    "wait_for_full_bar": true,
+    "full_hold_ms": 120,
+    "bar_clear_ms": 320,
+    "exit_ms": 1000
+  },
+  "bar": { "enter": [160, 460, "out_cubic"], "clear_ease": "out_cubic" },
+  "layers": [
+    {
+      "type": "group",
+      "exit": { "alpha": [1, 0, 0, 1000, "out_cubic"] },
+      "children": [
+        {
+          "type": "rect", "color": "$background", "anchor": "top_left", "pivot": "top_left",
+          "w": "100w", "h": "100h",
+          "enter": { "alpha": [0, 1, 0, 320, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom_left",
+          "x": "-4u", "w": "2u", "h": "4u",
+          "enter": { "scale_y": [0, 1, 140, 620, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom_left",
+          "x": "2u", "w": "2u", "h": "4u",
+          "enter": { "scale_y": [0, 1, 220, 700, "out_cubic"] }
+        },
+        {
+          "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",
+          "x": "-4u", "w": "2u", "h": "4u",
+          "enter": {
+            "scale_y": [0, 1, 140, 620, "out_cubic"],
+            "alpha": [0.35, 1, 140, 620, "out_cubic"]
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.76, 0, 1200, "in_out_quad"] }
+        },
+        {
+          "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",
+          "x": "2u", "w": "2u", "h": "4u",
+          "enter": {
+            "scale_y": [0, 1, 220, 700, "out_cubic"],
+            "alpha": [0.35, 1, 220, 700, "out_cubic"]
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.76, 0, 1200, "in_out_quad"] }
+        },
+        {
+          "type": "rect", "color": "$accent", "anchor": "horizon_top", "pivot": "top",
+          "w": "100w", "h": "1u",
+          "enter": {
+            "scale_x": [0, 1, 60, 420, "out_cubic"],
+            "alpha": [0, 1, 40, 260, "out_cubic"]
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.74, 0, 1200, "in_out_quad"] }
+        }
+      ]
+    }
+  ]
+}

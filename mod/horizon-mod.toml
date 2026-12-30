@@ -1,0 +1,12 @@
+id = "reload_transitions"
+name = "Reload Transitions"
+version = "26.12.30+0"
+description = "Custom data-driven reload-screen transitions for Horizon, with five built-in animations and full resource-pack support."
+authors = ["FitchWorks"]
+license = "LGPL-3.0-or-later"
+license_url = "https://www.gnu.org/licenses/lgpl-3.0.html"
+homepage = "https://fitchworks.github.io/horizon-logo-transitions/"
+issues = "https://github.com/FitchWorks/horizon-logo-transitions/issues"
+api = "0.2"
+side = "client"
+capabilities = ["registries"]

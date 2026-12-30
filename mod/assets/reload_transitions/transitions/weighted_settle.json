@@ -1,0 +1,136 @@
+{
+  "timing": {
+    "enter_ms": 860,
+    "min_dwell_ms": 120,
+    "wait_for_full_bar": true,
+    "full_hold_ms": 120,
+    "bar_clear_ms": 320,
+    "exit_ms": 1000
+  },
+  "bar": { "enter": [150, 380, "out_cubic"], "clear_ease": "out_cubic" },
+  "clips": {
+    "block_drop": {
+      "alpha": [0, 1, 0, 50, "linear"],
+      "dy": [
+        { "ms": 0,   "v": "-3.8u" },
+        { "ms": 167, "v": "0",      "ease": "in_quad" },
+        { "ms": 223, "v": "0" },
+        { "ms": 250, "v": "-0.49u", "ease": "out_quad" },
+        { "ms": 276, "v": "0",      "ease": "in_quad" }
+      ],
+      "scale_y": [
+        { "ms": 167, "v": 1.0 },
+        { "ms": 195, "v": 0.92,  "ease": "out_quad" },
+        { "ms": 223, "v": 1.0,   "ease": "in_quad" },
+        { "ms": 250, "v": 1.025, "ease": "out_quad" },
+        { "ms": 276, "v": 1.0,   "ease": "in_quad" },
+        { "ms": 293, "v": 0.985, "ease": "out_quad" },
+        { "ms": 310, "v": 1.0,   "ease": "in_quad" }
+      ],
+      "scale_x": [
+        { "ms": 167, "v": 1.0 },
+        { "ms": 195, "v": 1.034, "ease": "out_quad" },
+        { "ms": 223, "v": 1.0,   "ease": "in_quad" },
+        { "ms": 250, "v": 0.99,  "ease": "out_quad" },
+        { "ms": 276, "v": 1.0,   "ease": "in_quad" },
+        { "ms": 293, "v": 1.006, "ease": "out_quad" },
+        { "ms": 310, "v": 1.0,   "ease": "in_quad" }
+      ]
+    },
+    "refl_drop": {
+      "alpha": [
+        { "ms": 0,   "v": 0.0 },
+        { "ms": 50,  "v": 0.14, "ease": "linear" },
+        { "ms": 167, "v": 1.0,  "ease": "linear" }
+      ],
+      "dy": [
+        { "ms": 0,   "v": "2.47u" },
+        { "ms": 167, "v": "0",     "ease": "in_quad" },
+        { "ms": 223, "v": "0" },
+        { "ms": 250, "v": "0.32u", "ease": "out_quad" },
+        { "ms": 276, "v": "0",     "ease": "in_quad" }
+      ],
+      "scale_y": [
+        { "ms": 167, "v": 1.0 },
+        { "ms": 195, "v": 0.92,  "ease": "out_quad" },
+        { "ms": 223, "v": 1.0,   "ease": "in_quad" },
+        { "ms": 250, "v": 1.025, "ease": "out_quad" },
+        { "ms": 276, "v": 1.0,   "ease": "in_quad" }
+      ]
+    },
+    "dust_left": {
+      "alpha": [
+        { "ms": 0,   "v": 0.0 },
+        { "ms": 1,   "v": 0.65, "ease": "linear" },
+        { "ms": 260, "v": 0.0,  "ease": "in_quad" }
+      ],
+      "dx": ["0", "-1.32u", 0, 260, "linear"],
+      "dy": [{ "ms": 0, "v": "0" }, { "ms": 140, "v": "-0.34u", "ease": "out_quad" }, { "ms": 260, "v": "-0.31u", "ease": "in_quad" }]
+    },
+    "dust_mid": {
+      "alpha": [
+        { "ms": 0,   "v": 0.0 },
+        { "ms": 1,   "v": 0.65, "ease": "linear" },
+        { "ms": 260, "v": 0.0,  "ease": "in_quad" }
+      ],
+      "dx": ["0", "0.06u", 0, 260, "linear"],
+      "dy": [{ "ms": 0, "v": "0" }, { "ms": 130, "v": "-0.17u", "ease": "out_quad" }, { "ms": 260, "v": "-0.05u", "ease": "in_quad" }]
+    },
+    "dust_right": {
+      "alpha": [
+        { "ms": 0,   "v": 0.0 },
+        { "ms": 1,   "v": 0.65, "ease": "linear" },
+        { "ms": 260, "v": 0.0,  "ease": "in_quad" }
+      ],
+      "dx": ["0", "1.32u", 0, 260, "linear"],
+      "dy": [{ "ms": 0, "v": "0" }, { "ms": 140, "v": "-0.30u", "ease": "out_quad" }, { "ms": 260, "v": "-0.26u", "ease": "in_quad" }]
+    }
+  },
+  "layers": [
+    {
+      "type": "group",
+      "exit": { "alpha": [1, 0, 0, 1000, "out_cubic"] },
+      "children": [
+        {
+          "type": "rect", "color": "$background", "anchor": "top_left", "pivot": "top_left",
+          "w": "100w", "h": "100h",
+          "enter": { "alpha": [0, 1, 0, 260, "out_cubic"] }
+        },
+        { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom", "x": "-3u", "y": "0",   "w": "2u", "h": "2u", "enter": { "clip": "block_drop", "delay_ms": 110 } },
+        { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom", "x": "3u",  "y": "0",   "w": "2u", "h": "2u", "enter": { "clip": "block_drop", "delay_ms": 215 } },
+        { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom", "x": "-3u", "y": "-2u", "w": "2u", "h": "2u", "enter": { "clip": "block_drop", "delay_ms": 320 } },
+        { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "bottom", "x": "3u",  "y": "-2u", "w": "2u", "h": "2u", "enter": { "clip": "block_drop", "delay_ms": 425 } },
+        { "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top", "x": "-3u", "y": "0",  "w": "2u", "h": "2u", "enter": { "clip": "refl_drop", "delay_ms": 110 } },
+        { "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top", "x": "3u",  "y": "0",  "w": "2u", "h": "2u", "enter": { "clip": "refl_drop", "delay_ms": 215 } },
+        { "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top", "x": "-3u", "y": "2u", "w": "2u", "h": "2u", "enter": { "clip": "refl_drop", "delay_ms": 320 } },
+        { "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top", "x": "3u",  "y": "2u", "w": "2u", "h": "2u", "enter": { "clip": "refl_drop", "delay_ms": 425 } },
+        {
+          "type": "group", "phases": ["enter"],
+          "children": [
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "-4.2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_left",  "delay_ms": 277 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "-3.0u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_mid",   "delay_ms": 277 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "-1.8u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_right", "delay_ms": 277 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "1.8u",  "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_left",  "delay_ms": 382 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "3.0u",  "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_mid",   "delay_ms": 382 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "4.2u",  "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_right", "delay_ms": 382 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "-4.2u", "y": "-2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_left",  "delay_ms": 487 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "-3.0u", "y": "-2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_mid",   "delay_ms": 487 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "-1.8u", "y": "-2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_right", "delay_ms": 487 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "1.8u",  "y": "-2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_left",  "delay_ms": 592 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "3.0u",  "y": "-2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_mid",   "delay_ms": 592 } },
+            { "type": "rect", "color": "$stem", "anchor": "horizon_top", "pivot": "center", "x": "4.2u",  "y": "-2u", "w": "0.32u", "h": "0.32u", "enter": { "clip": "dust_right", "delay_ms": 592 } }
+          ]
+        },
+        {
+          "type": "rect", "color": "$accent", "anchor": "horizon_top", "pivot": "top",
+          "w": "100w", "h": "1u",
+          "enter": {
+            "scale_x": [0, 1, 30, 300, "out_cubic"],
+            "alpha": [0, 1, 0, 180, "out_cubic"]
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.74, 0, 1200, "in_out_quad"] }
+        }
+      ]
+    }
+  ]
+}

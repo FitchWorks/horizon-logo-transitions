@@ -4,7 +4,7 @@
     "min_dwell_ms": 180,
     "wait_for_full_bar": true,
     "full_hold_ms": 120,
-    "bar_clear_ms": 650,
+    "bar_clear_ms": 320,
     "exit_ms": 1000
   },
   "bar": { "enter": [160, 460, "out_cubic"], "clear_ease": "out_cubic" },
@@ -34,7 +34,8 @@
           "enter": {
             "scale_y": [0, 1, 140, 620, "out_cubic"],
             "alpha": [0.35, 1, 140, 620, "out_cubic"]
-          }
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.76, 0, 1200, "in_out_quad"] }
         },
         {
           "type": "rect", "color": "$reflection", "anchor": "horizon_bottom", "pivot": "top_left",
@@ -42,7 +43,8 @@
           "enter": {
             "scale_y": [0, 1, 220, 700, "out_cubic"],
             "alpha": [0.35, 1, 220, 700, "out_cubic"]
-          }
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.76, 0, 1200, "in_out_quad"] }
         },
         {
           "type": "rect", "color": "$accent", "anchor": "horizon_top", "pivot": "top",
@@ -50,7 +52,8 @@
           "enter": {
             "scale_x": [0, 1, 60, 420, "out_cubic"],
             "alpha": [0, 1, 40, 260, "out_cubic"]
-          }
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.74, 0, 1200, "in_out_quad"] }
         }
       ]
     }

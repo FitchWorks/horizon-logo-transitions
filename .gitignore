@@ -1,0 +1,4 @@
+/mod/target/
+/mod/.horizon/
+/mod/mod.wasm
+*.hmod

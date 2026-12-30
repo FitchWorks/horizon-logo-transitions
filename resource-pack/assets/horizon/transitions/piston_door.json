@@ -1,10 +1,11 @@
 {
+  "input_unlock_at": 0.55,
   "timing": {
     "enter_ms": 480,
     "min_dwell_ms": 180,
     "wait_for_full_bar": true,
     "full_hold_ms": 120,
-    "bar_clear_ms": 650,
+    "bar_clear_ms": 320,
     "exit_ms": 1070
   },
   "bar": { "enter": [120, 360, "out_cubic"], "clear_ease": "out_cubic" },
@@ -69,7 +70,8 @@
           "enter": {
             "scale_x": [0, 1, 20, 280, "out_cubic"],
             "alpha": [0, 1, 0, 280, "out_cubic"]
-          }
+          },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.74, 0, 1100, "in_out_quad"] }
         }
       ]
     }

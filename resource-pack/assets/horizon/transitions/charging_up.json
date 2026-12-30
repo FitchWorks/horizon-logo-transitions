@@ -4,7 +4,7 @@
     "min_dwell_ms": 180,
     "wait_for_full_bar": true,
     "full_hold_ms": 120,
-    "bar_clear_ms": 650,
+    "bar_clear_ms": 360,
     "exit_ms": 1000
   },
   "bar": { "enter": [120, 340, "out_cubic"], "clear_ease": "out_cubic" },
@@ -28,6 +28,7 @@
           "w": "100w", "h": "1u",
           "bind": { "scale_x": "progress" },
           "enter": { "alpha": [0, 1, 30, 220, "out_cubic"] },
+          "hold": { "loop": "ping_pong", "alpha": [1, 0.76, 0, 1000, "in_out_quad"] },
           "bar_clear": {
             "color": [
               { "ms": 0,   "v": "$accent" },

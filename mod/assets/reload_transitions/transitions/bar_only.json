@@ -1,0 +1,14 @@
+{
+  "opaque_during_hold": false,
+  "block_input": false,
+  "timing": {
+    "enter_ms": 150,
+    "min_dwell_ms": 0,
+    "wait_for_full_bar": false,
+    "full_hold_ms": 0,
+    "bar_clear_ms": 300,
+    "exit_ms": 0
+  },
+  "bar": { "enter": [0, 150, "out_cubic"], "clear_ease": "out_cubic" },
+  "layers": []
+}

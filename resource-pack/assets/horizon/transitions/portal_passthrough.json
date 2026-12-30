@@ -4,7 +4,7 @@
     "min_dwell_ms": 180,
     "wait_for_full_bar": true,
     "full_hold_ms": 120,
-    "bar_clear_ms": 600,
+    "bar_clear_ms": 320,
     "exit_ms": 1000
   },
   "bar": { "enter": [200, 420, "out_cubic"], "clear_ease": "out_cubic" },
@@ -48,6 +48,7 @@
           "type": "rect", "color": "$accent", "anchor": "horizon_top", "pivot": "top",
           "w": "100w", "h": "1u",
           "enter": { "alpha": [0, 1, 0, 100, "out_cubic"] },
+          "hold":  { "loop": "ping_pong", "alpha": [1, 0.72, 0, 1100, "in_out_quad"] },
           "exit":  { "alpha": [1, 0, 0, 280, "out_cubic"] }
         }
       ]
