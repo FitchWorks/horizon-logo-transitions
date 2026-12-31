@@ -507,6 +507,7 @@ fn draw_preserves_argb_and_emits_sprites_and_bar() {
         phase: OverlayPhase::Hold,
         progress: 0.5,
         bar_alpha: Some(255),
+        scene_alpha: 1.0,
         hold_elapsed_ms: 0.0,
         elapsed_total_ms: 0.0,
         stalled_ms: 0.0,
@@ -594,18 +595,20 @@ fn input_unlock_at_releases_block_input_during_exit() {
     assert!((rise.scene.input_unlock_at - DEFAULT_INPUT_UNLOCK_AT).abs() < 1e-6);
     let clear_ms = rise.timing.bar_clear_ms as f32;
     let exit_ms = rise.timing.exit_ms as f32;
-    let mut s = ActiveSession::new(rise, ReloadOverlayCause::ShaderCompile);
-    let hold = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 0.75, style)
-        .with_timing(0.75, 700.0, 16.0, None);
+    let rise_min = rise.timing.min_total_ms.max(rise.timing.enter_ms) as f32;
+    let rise_ready = rise_min + rise.timing.full_hold_ms as f32;
+    let mut s = ActiveSession::new(rise, ReloadOverlayCause::ResourceReload);
+    let hold = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, rise_min, 16.0, None);
     assert!(s.step(&hold).policy.block_input);
-    let clear_start = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 700.0, 16.0, Some(0.0));
+    let clear_start = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, rise_ready, 16.0, Some(0.0));
     assert!(s.step(&clear_start).policy.block_input);
-    let early_exit = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 700.0 + clear_ms + exit_ms * 0.20, 16.0, Some(clear_ms + exit_ms * 0.20));
+    let early_exit = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, rise_ready + clear_ms + exit_ms * 0.20, 16.0, Some(clear_ms + exit_ms * 0.20));
     assert!(s.step(&early_exit).policy.block_input);
-    let unlocked = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 700.0 + clear_ms + exit_ms * 0.35, 16.0, Some(clear_ms + exit_ms * 0.35));
+    let unlocked = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, rise_ready + clear_ms + exit_ms * 0.35, 16.0, Some(clear_ms + exit_ms * 0.35));
     assert!(!s.step(&unlocked).policy.block_input);
 
     // piston_door delays unlock until 0.55 of exit.
@@ -613,32 +616,115 @@ fn input_unlock_at_releases_block_input_during_exit() {
     assert!((door.scene.input_unlock_at - 0.55).abs() < 1e-6);
     let d_clear = door.timing.bar_clear_ms as f32;
     let d_exit = door.timing.exit_ms as f32;
-    let mut sd = ActiveSession::new(door, ReloadOverlayCause::ShaderCompile);
-    let d0 = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 500.0, 16.0, Some(0.0));
+    let d_min = door.timing.min_total_ms.max(door.timing.enter_ms) as f32;
+    let d_ready = d_min + door.timing.full_hold_ms as f32;
+    let mut sd = ActiveSession::new(door, ReloadOverlayCause::ResourceReload);
+    let d_hold = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, d_min, 16.0, None);
+    assert!(sd.step(&d_hold).policy.block_input);
+    let d0 = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, d_ready, 16.0, Some(0.0));
     assert!(sd.step(&d0).policy.block_input);
-    let d_mid = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 500.0 + d_clear + d_exit * 0.40, 16.0, Some(d_clear + d_exit * 0.40));
+    let d_mid = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, d_ready + d_clear + d_exit * 0.40, 16.0, Some(d_clear + d_exit * 0.40));
     assert!(sd.step(&d_mid).policy.block_input);
-    let d_open = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 500.0 + d_clear + d_exit * 0.60, 16.0, Some(d_clear + d_exit * 0.60));
+    let d_open = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, d_ready + d_clear + d_exit * 0.60, 16.0, Some(d_clear + d_exit * 0.60));
     assert!(!sd.step(&d_open).policy.block_input);
 
     // Explicit input_unlock_at: 1.0 keeps input blocked until exit finishes.
     let locked = parse_transition_bytes(
-        br#"{"input_unlock_at":1.0,"timing":{"enter_ms":100,"bar_clear_ms":100,"exit_ms":500},"layers":[]}"#,
+        br#"{"input_unlock_at":1.0,"timing":{"enter_ms":100,"bar_clear_ms":100,"exit_ms":500,"wait_for_full_bar":false},"layers":[]}"#,
     )
     .unwrap();
-    let mut sl = ActiveSession::new(locked, ReloadOverlayCause::ShaderCompile);
-    let l0 = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 100.0, 16.0, Some(0.0));
+    let mut sl = ActiveSession::new(locked, ReloadOverlayCause::ResourceReload);
+    let l0 = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, 600.0, 16.0, Some(0.0));
     assert!(sl.step(&l0).policy.block_input);
-    let l_late = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 650.0, 16.0, Some(550.0));
+    let l_late = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, 1150.0, 16.0, Some(550.0));
     assert!(sl.step(&l_late).policy.block_input);
-    let l_done = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
-        .with_timing(1.0, 700.0, 16.0, Some(600.0));
+    let l_done = ReloadOverlayState::new(ReloadOverlayCause::ResourceReload, 1.0, style)
+        .with_timing(1.0, 1200.0, 16.0, Some(600.0));
     assert!(!sl.step(&l_done).policy.block_input);
+}
+
+#[test]
+fn shader_compile_never_blocks_input_and_auto_reveals_after_hold_timeout() {
+    use crate::timeline::{SHADER_HOLD_REVEAL_MS, SHADER_REVEAL_FADE_MS};
+
+    let rise = parse_transition_bytes(embedded_preset("horizon_rise").unwrap())
+        .unwrap()
+        .for_shader_compile();
+    let enter_ms = rise.timing.enter_ms as f32;
+    let clear_ms = rise.timing.bar_clear_ms as f32;
+    let mut s = ActiveSession::new(rise, ReloadOverlayCause::ShaderCompile);
+    let style = LoadingOverlayStyle::new(0xFF16_181F);
+
+    // Enter phase: non-blocking input, curtain full alpha.
+    let enter = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 0.75, style)
+        .with_timing(0.75, 200.0, 16.0, None);
+    let out_enter = s.step(&enter);
+    assert!(!out_enter.policy.block_input);
+    assert!((out_enter.scene_alpha - 1.0).abs() < 1e-6);
+
+    // Start of Hold: opaque curtain, non-blocking input.
+    let hold_start = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 0.75, style)
+        .with_timing(0.75, enter_ms, 16.0, None);
+    let out_hold0 = s.step(&hold_start);
+    assert!(!out_hold0.policy.block_input);
+    assert!(out_hold0.policy.opaque);
+    assert!((out_hold0.scene_alpha - 1.0).abs() < 1e-6);
+
+    // Just before reveal timeout: still opaque.
+    let hold_before = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 0.75, style)
+        .with_timing(0.75, enter_ms + SHADER_HOLD_REVEAL_MS - 10.0, 16.0, None);
+    let out_before = s.step(&hold_before);
+    assert!(!out_before.policy.block_input);
+    assert!(out_before.policy.opaque);
+    assert!((out_before.scene_alpha - 1.0).abs() < 1e-6);
+
+    // Mid fade-out (4,250 ms hold): non-opaque live world, scene fading, bar still full.
+    let hold_mid = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 0.75, style)
+        .with_timing(0.75, enter_ms + SHADER_HOLD_REVEAL_MS + SHADER_REVEAL_FADE_MS * 0.5, 16.0, None);
+    let out_mid = s.step(&hold_mid);
+    assert!(!out_mid.policy.block_input);
+    assert!(!out_mid.policy.opaque);
+    assert!(out_mid.scene_alpha > 0.0 && out_mid.scene_alpha < 1.0);
+    assert_eq!(out_mid.bar_alpha, Some(255));
+
+    // After fade-out (4,600 ms hold): curtain completely gone, bar still visible.
+    let hold_open = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 0.75, style)
+        .with_timing(0.75, enter_ms + SHADER_HOLD_REVEAL_MS + SHADER_REVEAL_FADE_MS + 100.0, 16.0, None);
+    let out_open = s.step(&hold_open);
+    assert!(!out_open.policy.block_input);
+    assert!(!out_open.policy.opaque);
+    assert_eq!(out_open.scene_alpha, 0.0);
+    assert_eq!(out_open.bar_alpha, Some(255));
+
+    // Once finishing begins after auto-reveal, curtain stays at 0 and finishes right at bar_clear_ms.
+    let fin_base = enter_ms + SHADER_HOLD_REVEAL_MS + SHADER_REVEAL_FADE_MS + 200.0;
+    let fin_start = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
+        .with_timing(1.0, fin_base, 16.0, Some(0.0));
+    let out_fin_start = s.step(&fin_start);
+    assert!(!out_fin_start.policy.block_input);
+    assert!(!out_fin_start.policy.opaque);
+    assert_eq!(out_fin_start.scene_alpha, 0.0);
+    assert!(!out_fin_start.done);
+
+    let fin_mid = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
+        .with_timing(1.0, fin_base + clear_ms * 0.5, 16.0, Some(clear_ms * 0.5));
+    let out_fin_mid = s.step(&fin_mid);
+    assert!(!out_fin_mid.policy.block_input);
+    assert!(!out_fin_mid.policy.opaque);
+    assert_eq!(out_fin_mid.scene_alpha, 0.0);
+    assert!(!out_fin_mid.done);
+
+    let fin_end = ReloadOverlayState::new(ReloadOverlayCause::ShaderCompile, 1.0, style)
+        .with_timing(1.0, fin_base + clear_ms, 16.0, Some(clear_ms));
+    let out_fin_end = s.step(&fin_end);
+    assert!(out_fin_end.done);
+    assert!(!out_fin_end.policy.keep_alive);
 }
 
 #[test]
@@ -711,6 +797,7 @@ fn stalled_hold_emits_bar_sheen_after_threshold() {
             phase: OverlayPhase::Hold,
             progress: 0.5,
             bar_alpha: Some(255),
+            scene_alpha: 1.0,
             hold_elapsed_ms: 1000.0,
             elapsed_total_ms: 1700.0,
             stalled_ms: 0.0,
@@ -726,6 +813,7 @@ fn stalled_hold_emits_bar_sheen_after_threshold() {
             phase: OverlayPhase::Hold,
             progress: 0.5,
             bar_alpha: Some(255),
+            scene_alpha: 1.0,
             hold_elapsed_ms: 2000.0,
             elapsed_total_ms: 2700.0,
             stalled_ms: 1700.0,

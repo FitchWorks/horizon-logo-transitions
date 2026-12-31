@@ -202,6 +202,7 @@ impl Hooks for Mod {
             phase: step.phase,
             progress: step.progress,
             bar_alpha: step.bar_alpha,
+            scene_alpha: step.scene_alpha,
             hold_elapsed_ms: step.hold_elapsed_ms,
             elapsed_total_ms: step.elapsed_total_ms,
             stalled_ms: step.stalled_ms,

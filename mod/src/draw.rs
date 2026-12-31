@@ -13,6 +13,7 @@ pub struct FrameSnapshot<'a> {
     pub phase: OverlayPhase,
     pub progress: f32,
     pub bar_alpha: Option<u8>,
+    pub scene_alpha: f32,
     pub hold_elapsed_ms: f32,
     pub elapsed_total_ms: f32,
     pub stalled_ms: f32,
@@ -226,9 +227,14 @@ pub fn draw_scene(frame: &FrameSnapshot<'_>, draw: &mut dyn DrawContext) {
         vanilla_alpha: scene.vanilla_alpha_rounding,
         style: frame.style,
     };
-    let inh = Inherited::default();
-    for layer in &scene.layers {
-        draw_layer(layer, inh, &ctx, draw);
+    let inh = Inherited {
+        alpha: frame.scene_alpha.clamp(0.0, 1.0),
+        ..Inherited::default()
+    };
+    if inh.alpha > 0.001 {
+        for layer in &scene.layers {
+            draw_layer(layer, inh, &ctx, draw);
+        }
     }
     if matches!(scene.bar, BarMode::Default(_))
         && let Some(alpha) = frame.bar_alpha

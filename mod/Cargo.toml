@@ -17,9 +17,9 @@ horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api" }
 [dev-dependencies]
 horizon-mod-api = { path = ".horizon/sdk/api/crates/horizon-mod-api", features = ["testing"] }
 
-# Local PR #31718 commit (FitchWorks/horizon-mc feat/mod-api-reload-overlay-v2) until a Nightly SDK ships it.
+# Signed Horizon Nightly 2026-12-30 SDK (includes PR #31718 reload_overlay_v2).
 [package.metadata.horizon]
-sdk = "009b0d6bc6b3d0bf1b0b1cc789f8bac8836400cb"
+sdk = "66610a21ef0f07dd79a9c333f58d96a10c3b4186"
 
 # Standalone mod project, independent of any parent workspace.
 [workspace]

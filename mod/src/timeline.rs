@@ -11,12 +11,18 @@ use mod_api::{
 
 /// Keep a 50 ms safety margin under the engine's hard cap so the final exit frame draws cleanly.
 pub const KEEP_ALIVE_BUDGET_MS: f32 = (MAX_RELOAD_OVERLAY_KEEP_ALIVE_MS - 50) as f32;
+/// Maximum time a `ShaderCompile` hold stays opaque before smoothly fading the curtain
+/// away into a live-world `bar_only` view (e.g. for heavy shader packs like RPhoton).
+pub const SHADER_HOLD_REVEAL_MS: f32 = 4_000.0;
+/// Duration of the curtain fade-out when auto-revealing a long `ShaderCompile`.
+pub const SHADER_REVEAL_FADE_MS: f32 = 500.0;
 
 #[derive(Clone, Copy, Debug)]
 pub struct StepOutput {
     pub phase: OverlayPhase,
     pub progress: f32,
     pub bar_alpha: Option<u8>,
+    pub scene_alpha: f32,
     pub hold_elapsed_ms: f32,
     pub elapsed_total_ms: f32,
     pub stalled_ms: f32,
@@ -36,6 +42,7 @@ pub struct ActiveSession {
     saw_finishing: bool,
     finishing_origin_elapsed_ms: Option<f32>,
     hold_started_ms: Option<f32>,
+    shader_revealed: bool,
     full_at_elapsed_ms: Option<f32>,
     clear_started_finishing_ms: Option<f32>,
     effective_bar_clear_ms: f32,
@@ -63,6 +70,7 @@ impl ActiveSession {
             saw_finishing: false,
             finishing_origin_elapsed_ms: None,
             hold_started_ms: None,
+            shader_revealed: false,
             full_at_elapsed_ms: None,
             clear_started_finishing_ms: None,
             effective_bar_clear_ms: bar_clear_ms,
@@ -176,7 +184,11 @@ impl ActiveSession {
                 }
                 let out_ms = fin_ms - clear_start_fin;
                 let clear_ms = self.effective_bar_clear_ms;
-                let exit_ms = self.effective_exit_ms;
+                let exit_ms = if self.shader_revealed {
+                    0.0
+                } else {
+                    self.effective_exit_ms
+                };
                 let phase = if out_ms < clear_ms {
                     OverlayPhase::BarClear {
                         t: span(out_ms, 0.0, clear_ms),
@@ -197,7 +209,12 @@ impl ActiveSession {
         let phase = if elapsed_ms < enter_ms {
             OverlayPhase::Enter { elapsed_ms }
         } else {
-            self.hold_started_ms.get_or_insert(elapsed_ms);
+            let start = *self.hold_started_ms.get_or_insert(elapsed_ms);
+            if self.cause == ReloadOverlayCause::ShaderCompile
+                && (elapsed_ms - start) >= SHADER_HOLD_REVEAL_MS
+            {
+                self.shader_revealed = true;
+            }
             OverlayPhase::Hold
         };
         self.build_output(state, phase, progress, elapsed_ms, false)
@@ -233,9 +250,26 @@ impl ActiveSession {
                 OverlayPhase::Exit { .. } => None,
             },
         };
+        let scene_alpha = if self.shader_revealed {
+            match phase {
+                OverlayPhase::Hold => {
+                    let fade = crate::scene::Easing::OutCubic.apply(span(
+                        hold_elapsed_ms,
+                        SHADER_HOLD_REVEAL_MS,
+                        SHADER_HOLD_REVEAL_MS + SHADER_REVEAL_FADE_MS,
+                    ));
+                    1.0 - fade
+                }
+                OverlayPhase::BarClear { .. } | OverlayPhase::Exit { .. } => 0.0,
+                OverlayPhase::Enter { .. } => 1.0,
+            }
+        } else {
+            1.0
+        };
         let opaque_phase = matches!(phase, OverlayPhase::Hold)
             || matches!(phase, OverlayPhase::BarClear { t } if t < 0.80);
         let opaque = self.spec.scene.opaque_during_hold
+            && !self.shader_revealed
             && (state.style.background >> 24 == 255)
             && opaque_phase;
         let exit_unlocked = matches!(
@@ -244,7 +278,10 @@ impl ActiveSession {
         );
         let mut policy = ReloadOverlayReplacement::passthrough().with_keep_alive(!done);
         policy.opaque = opaque;
-        policy.block_input = self.spec.scene.block_input && !done && !exit_unlocked;
+        policy.block_input = self.spec.scene.block_input
+            && self.cause != ReloadOverlayCause::ShaderCompile
+            && !done
+            && !exit_unlocked;
         let stalled_ms = if matches!(phase, OverlayPhase::Hold) {
             self.progress_stalled_ms
         } else {
@@ -254,6 +291,7 @@ impl ActiveSession {
             phase,
             progress,
             bar_alpha,
+            scene_alpha,
             hold_elapsed_ms,
             elapsed_total_ms: elapsed_ms,
             stalled_ms,
